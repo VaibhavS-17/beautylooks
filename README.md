@@ -46,8 +46,6 @@
 
 **Beauty Looks Mumbai** is a full-featured, production-grade e-commerce storefront for beauty and skincare products. It is built with the Next.js 16 App Router, styled with a bespoke "Soft Glamour" design system, and backed by Supabase (PostgreSQL + RLS) for secure data access.
 
-The platform is designed and maintained by the **Data Matrix Club (DMX)** at Rajiv Gandhi Institute of Technology (RGIT).
-
 ---
 
 ## 🧠 Technical Highlights
