@@ -8,6 +8,8 @@ import { rateLimit } from '@/lib/rate-limit';
 import { validateDiscountCode } from './discountActions';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
+import { notifyOrderConfirmed, notifyOrderStatusChange } from '@/lib/whatsapp/service';
+import { markCartConverted } from './abandonedCartActions';
 
 function getRazorpayInstance() {
   const keyId = process.env.RAZORPAY_KEY_ID?.trim();
@@ -35,6 +37,7 @@ const createOrderSchema = z.object({
   paymentMethod: z.enum(['upi', 'standard']),
   discountCode: z.string().optional(),
   expectedTotal: z.number().min(0),
+  cartSessionId: z.string().uuid().optional().nullable(),
 });
 
 export async function createRazorpayOrder(data: {
@@ -43,6 +46,7 @@ export async function createRazorpayOrder(data: {
   paymentMethod: 'upi' | 'standard';
   discountCode?: string;
   expectedTotal: number;
+  cartSessionId?: string | null;
 }) {
   const supabase = await createClient();
 
@@ -60,6 +64,7 @@ export async function createRazorpayOrder(data: {
       paymentMethod: data.paymentMethod,
       discountCode: data.discountCode,
       expectedTotal: data.expectedTotal,
+      cartSessionId: data.cartSessionId || null,
     };
     const parsed = createOrderSchema.safeParse(rawData);
     if (!parsed.success) {
@@ -234,6 +239,11 @@ export async function createRazorpayOrder(data: {
       }
     }
 
+    // 9. Mark any opted-in abandoned cart session as converted
+    if (parsed.data.cartSessionId) {
+      await markCartConverted(parsed.data.cartSessionId, order.id);
+    }
+
     return { 
       success: true, 
       orderId: order.id, 
@@ -332,6 +342,11 @@ export async function verifyPayment(data: {
     // 4. Stock is already decremented atomically during order creation.
     // No need to decrement it again here.
 
+    // 5. Trigger idempotent WhatsApp confirmation + admin alert (fail-open)
+    await notifyOrderConfirmed(parsed.data.order_id).catch((err) =>
+      console.error('[WhatsApp] verifyPayment notification error:', err)
+    );
+
     revalidatePath('/', 'layout');
     return { success: true };
   } catch (error: unknown) {
@@ -381,6 +396,11 @@ export async function recordPaymentFailure(data: { order_id: string; reason?: st
         items: orderItems
       });
     }
+
+    // Trigger idempotent WhatsApp payment-failed notification (fail-open)
+    await notifyOrderStatusChange(orderId, 'failed').catch((err) =>
+      console.error('[WhatsApp] recordPaymentFailure notification error:', err)
+    );
 
     revalidatePath('/', 'layout');
     return { success: true };

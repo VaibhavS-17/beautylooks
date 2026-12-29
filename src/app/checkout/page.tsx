@@ -12,6 +12,9 @@ import { createRazorpayOrder, verifyPayment, recordPaymentFailure } from '@/app/
 import { validateDiscountCode } from '@/app/actions/discountActions';
 import { checkCartStock } from '@/app/actions/cartActions';
 import { createAddress, updateAddress, deleteAddress, upgradeGuestToAccount } from '@/app/actions/accountActions';
+import { upsertAbandonedCartLead } from '@/app/actions/abandonedCartActions';
+import { useWhatsAppSupportNumber } from '@/components/layout/WhatsAppSupportProvider';
+import { buildWaMeUrl } from '@/lib/whatsapp/phone';
 import { AddressModal } from '@/components/account/AddressModal';
 import { NotifyMeButton } from '@/components/product/NotifyMeButton';
 import { createClient } from '@/lib/supabase/client';
@@ -51,6 +54,11 @@ declare global {
 function CheckoutContent() {
   const searchParams = useSearchParams();
   const isBuyNow = searchParams.get('mode') === 'buynow';
+  const supportWhatsAppNumber = useWhatsAppSupportNumber();
+
+  // WhatsApp marketing opt-in (default unchecked for Meta compliance)
+  const [whatsappMarketingOptIn, setWhatsappMarketingOptIn] = useState(false);
+  const [cartSessionId, setCartSessionId] = useState<string | null>(null);
   
   const { items: cartItems, buyNowItem, getTotalPrice: getCartTotalPrice, clearCart, clearBuyNowItem, removeItem } = useCartStore();
   const fallbackProductImage = '/images/products/facial-kit-1.png';
@@ -279,6 +287,49 @@ function CheckoutContent() {
     setIsAddressModalOpen(true);
   };
 
+  // Restore cart session ID from sessionStorage if present
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem('bl_cart_session_id');
+      if (saved) setCartSessionId(saved);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  // Debounced abandoned-cart lead capture ONLY when customer explicitly opts in
+  useEffect(() => {
+    if (checkoutStep !== 'form' || !whatsappMarketingOptIn) return;
+    if (checkoutItems.length === 0) return;
+    if (formData.phone.replace(/\D/g, '').length < 10) return;
+
+    const timer = setTimeout(async () => {
+      const res = await upsertAbandonedCartLead({
+        sessionId: cartSessionId,
+        email: formData.email || undefined,
+        phone: formData.phone,
+        customerName: formData.fullName || undefined,
+        whatsappOptIn: true,
+        items: checkoutItems.map((item) => ({
+          productId: item.product.id,
+          name: item.product.name,
+          quantity: item.quantity,
+          unitPrice: item.product.salePrice ?? item.product.price ?? 0,
+        })),
+      });
+      if (res.success && res.sessionId && res.sessionId !== cartSessionId) {
+        setCartSessionId(res.sessionId);
+        try {
+          sessionStorage.setItem('bl_cart_session_id', res.sessionId);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [checkoutStep, whatsappMarketingOptIn, formData.phone, formData.email, formData.fullName, checkoutItems, cartSessionId]);
+
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
@@ -328,7 +379,8 @@ function CheckoutContent() {
         shippingAddress: formData,
         paymentMethod,
         discountCode: appliedDiscount?.code,
-        expectedTotal: finalTotal // Pass expected total for server validation
+        expectedTotal: finalTotal, // Pass expected total for server validation
+        cartSessionId,
       });
 
       if (!res.success || !res.razorpayOrderId) {
@@ -535,7 +587,7 @@ function CheckoutContent() {
 
           <div className="pt-4 flex flex-col space-y-4 justify-center items-center">
             <a 
-              href={`https://wa.me/919876543210?text=${encodeURIComponent(`Hi, I would like to track my order: ${orderId}`)}`}
+              href={buildWaMeUrl(supportWhatsAppNumber, `Hi, I would like to track my order: ${orderId}`)}
               target="_blank" 
               rel="noopener noreferrer"
               className="btn-primary w-full sm:w-64 justify-center !bg-[#25D366] !text-white hover:opacity-90 flex items-center space-x-2 border-none shadow-[0_8px_20px_rgba(37,211,102,0.3)]"
@@ -725,6 +777,20 @@ function CheckoutContent() {
                           </div>
                         )}
                       </div>
+                      <p className="text-[10px] text-text-muted mt-1.5">
+                        Order &amp; delivery updates will be sent to this number on WhatsApp.
+                      </p>
+                      <label className="mt-2 flex items-start gap-2 text-[11px] text-text-main cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={whatsappMarketingOptIn}
+                          onChange={(e) => setWhatsappMarketingOptIn(e.target.checked)}
+                          className="mt-0.5 rounded border-gray-300 accent-[#25D366]"
+                        />
+                        <span className="text-text-muted leading-snug">
+                          Send me cart reminders &amp; exclusive offers on WhatsApp.
+                        </span>
+                      </label>
                     </div>
 
                     {/* Email Address */}

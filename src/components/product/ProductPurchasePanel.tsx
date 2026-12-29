@@ -1,9 +1,11 @@
 'use client';
 import React, { useState, useMemo } from 'react';
-import { Minus, Plus, Heart, Share2, Check, Bell, ShieldCheck, Truck } from 'lucide-react';
+import { Minus, Plus, Heart, Share2, Check, Bell, ShieldCheck, Truck, MessageCircle } from 'lucide-react';
 import { Product } from '@/lib/types';
 import { useCartStore, useWishlistStore } from '@/lib/store';
 import { useRouter } from 'next/navigation';
+import { useWhatsAppSupportNumber } from '@/components/layout/WhatsAppSupportProvider';
+import { buildWaMeUrl, formatInr } from '@/lib/whatsapp/phone';
 
 interface ProductPurchasePanelProps {
   product: Product;
@@ -31,7 +33,18 @@ export function ProductPurchasePanel({
   const setBuyNowItem = useCartStore((state) => state.setBuyNowItem);
   const wishlistItems = useWishlistStore((state) => state.items);
   const toggleWishlist = useWishlistStore((state) => state.toggleItem);
+  const supportNumber = useWhatsAppSupportNumber();
   const [heartPopKey, setHeartPopKey] = useState(0);
+
+  const productWhatsAppUrl = useMemo(() => {
+    const price = formatInr(product.salePrice ?? product.price);
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://beautylooksmumbai.com';
+    const url = `${origin}/products/${product.slug}`;
+    return buildWaMeUrl(
+      supportNumber,
+      `Hi Beauty Looks Mumbai! I have a question about "${product.name}" (${price}).\n${url}`
+    );
+  }, [supportNumber, product.name, product.salePrice, product.price, product.slug]);
 
   const deliveryDate = useMemo(() => {
     const del = new Date();
@@ -151,9 +164,18 @@ export function ProductPurchasePanel({
               Buy Now
             </button>
           </div>
+          <a
+            href={productWhatsAppUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-11 rounded-xl border border-[#25D366]/40 bg-white text-[#128C7E] hover:bg-[#25D366]/10 text-xs font-semibold uppercase tracking-widest flex items-center justify-center gap-2 transition-colors"
+          >
+            <MessageCircle size={16} />
+            <span>Ask on WhatsApp</span>
+          </a>
         </div>
       ) : (
-        <div className="pt-6 border-t border-border">
+        <div className="pt-6 border-t border-border space-y-3">
           <div className="flex flex-col sm:flex-row gap-4 items-center">
             <button
               onClick={() => setNotifyModalOpen(true)}
@@ -183,6 +205,15 @@ export function ProductPurchasePanel({
               </button>
             </div>
           </div>
+          <a
+            href={productWhatsAppUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-11 rounded-xl border border-[#25D366]/40 bg-white text-[#128C7E] hover:bg-[#25D366]/10 text-xs font-semibold uppercase tracking-widest flex items-center justify-center gap-2 transition-colors"
+          >
+            <MessageCircle size={16} />
+            <span>Ask on WhatsApp</span>
+          </a>
         </div>
       )}
     </>

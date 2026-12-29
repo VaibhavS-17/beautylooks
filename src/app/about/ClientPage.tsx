@@ -4,8 +4,11 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ShieldCheck, Truck, Sparkles, User, Heart, MessageCircle } from 'lucide-react';
+import { useWhatsAppSupportNumber } from '@/components/layout/WhatsAppSupportProvider';
+import { buildWaMeUrl } from '@/lib/whatsapp/phone';
 
 export default function AboutPage() {
+  const supportWhatsAppNumber = useWhatsAppSupportNumber();
   return (
     <div className="w-full min-h-screen bg-primary py-12 text-left">
       <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8">
@@ -67,7 +70,7 @@ export default function AboutPage() {
                 Explore The Catalog
               </Link>
               <a
-                href="https://wa.me/919876543210"
+                href={buildWaMeUrl(supportWhatsAppNumber, 'Hi Beauty Looks Mumbai! I would like to consult your beauty curator.')}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-secondary text-xs uppercase tracking-widest px-6 py-3.5 rounded-full inline-flex items-center gap-2"

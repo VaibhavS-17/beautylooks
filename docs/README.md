@@ -9,6 +9,7 @@ Concise onboarding documentation explaining how **Beauty Looks Mumbai** is struc
 | [architecture.md](./architecture.md) | High-level system architecture, folder layout, Supabase client strategy, state management, and route protection |
 | [flows.md](./flows.md) | Simple sequence/flow diagrams for checkout & Razorpay, auth, cart/wishlist sync, admin management, and restock emails |
 | [database.md](./database.md) | Simplified ER diagram, table overview, key RPC functions, RLS summary, and migration notes |
+| [whatsapp-integration-plan.md](./whatsapp-integration-plan.md) | Design spec, Meta Cloud API template registry, schema changes, security rules, and phased plan for WhatsApp integration |
 
 Start at the root [README.md](../README.md) for local setup, environment variables, and npm scripts.
 

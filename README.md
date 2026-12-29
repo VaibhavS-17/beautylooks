@@ -32,6 +32,7 @@ For how the project is structured and works under the hood:
 | **Backend & DB** | Supabase (PostgreSQL, Auth, Storage, RLS) |
 | **Payments** | Razorpay (Checkout + HMAC-verified webhooks) |
 | **Email** | Resend (batched back-in-stock notifications) |
+| **WhatsApp** | Meta WhatsApp Cloud API (order updates, alerts, recovery, click-to-chat) |
 | **Validation** | Zod 4 |
 | **Charts & UI** | Recharts 3, Lucide React, React Hot Toast |
 
@@ -43,7 +44,8 @@ For how the project is structured and works under the hood:
 - **Shopping:** Cart & wishlist (instant local Zustand state that syncs to Supabase when signed in), live stock checks, coupon codes, and shipping calculation (free at ₹499+, otherwise ₹49).
 - **Payments:** Server-side price validation, atomic stock reservation, 2% UPI discount, Razorpay checkout modal, signature verification, and webhook reconciliation (`payment.captured`, `order.paid`, `payment.failed`).
 - **Accounts:** Email auth, OAuth/password-reset callback (`/auth/callback`), order history, saved addresses, and profile management.
-- **Back-in-Stock Alerts:** Customers can subscribe on out-of-stock items; restocking from `0` to `> 0` triggers batched Resend emails.
+- **Back-in-Stock Alerts:** Customers can subscribe on out-of-stock items; restocking from `0` to `> 0` triggers batched Resend emails and optional opted-in WhatsApp alerts.
+- **WhatsApp Integration:** Automated order lifecycle notifications, abandoned cart recovery cron, admin alerts, Meta delivery-status webhook, dry-run logging, floating click-to-chat button, PDP inquiry button, and dedicated `/admin/whatsapp` console.
 - **Admin Console (`/admin`):** Role-gated management for orders, products, categories, brands, discounts, blogs, FAQs, reviews, contact messages, and site settings, with dashboard charts and CSV export.
 
 ---
@@ -122,6 +124,13 @@ Configure these in `.env.local` (and in your hosting provider for production):
 | `RESEND_API_KEY` | For emails | Server only | Resend API key for sending back-in-stock emails |
 | `FROM_EMAIL` | Optional | Server only | Sender address for Resend (defaults to `Beauty Looks <onboarding@resend.dev>`) |
 | `NEXT_PUBLIC_APP_URL` | Optional | Server only | Base URL for password reset links and email links |
+| `WHATSAPP_SUPPORT_NUMBER` | Optional | Client & Server | Fallback public click-to-chat number (default `918879655807`) |
+| `WHATSAPP_PHONE_NUMBER_ID` | For live WhatsApp | Server only | Meta Cloud API Phone Number ID |
+| `WHATSAPP_ACCESS_TOKEN` | For live WhatsApp | Server only | Meta permanent System User access token |
+| `WHATSAPP_APP_SECRET` | For WA webhook | Server only | Meta App Secret for `x-hub-signature-256` verification |
+| `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | For WA webhook | Server only | Verify token for Meta webhook GET handshake |
+| `WHATSAPP_ADMIN_ALERT_NUMBERS` | Optional | Server only | Comma-separated fallback admin WhatsApp alert numbers |
+| `CRON_SECRET` | For abandoned-cart cron | Server only | Bearer token protecting `/api/cron/abandoned-carts` |
 
 ---
 

@@ -13,6 +13,8 @@ interface NotifyMeButtonProps {
 
 export function NotifyMeButton({ productId, defaultEmail = '', className = '' }: NotifyMeButtonProps) {
   const [email, setEmail] = useState(defaultEmail);
+  const [phone, setPhone] = useState('');
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
   const [isExpanding, setIsExpanding] = useState(false);
   const [loading, setLoading] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
@@ -24,11 +26,21 @@ export function NotifyMeButton({ productId, defaultEmail = '', className = '' }:
       return;
     }
 
+    if (whatsappOptIn && phone.replace(/\D/g, '').length < 10) {
+      setError('Enter a valid 10-digit WhatsApp number');
+      return;
+    }
+
     setLoading(true);
     setError('');
 
     try {
-      const res = await subscribeRestockNotification({ productId, email: emailToUse });
+      const res = await subscribeRestockNotification({
+        productId,
+        email: emailToUse,
+        phone: whatsappOptIn ? phone.trim() : undefined,
+        whatsappOptIn,
+      });
       if (res.success) {
         setSubscribed(true);
         setIsExpanding(false);
@@ -46,11 +58,7 @@ export function NotifyMeButton({ productId, defaultEmail = '', className = '' }:
 
   const handleClick = () => {
     if (subscribed) return;
-    if (defaultEmail && defaultEmail.trim() !== '') {
-      handleSubscribe(defaultEmail);
-    } else {
-      setIsExpanding(true);
-    }
+    setIsExpanding(true);
   };
 
   if (subscribed) {
@@ -64,7 +72,7 @@ export function NotifyMeButton({ productId, defaultEmail = '', className = '' }:
 
   if (isExpanding) {
     return (
-      <div className={`mt-1.5 flex flex-col space-y-1 ${className}`}>
+      <div className={`mt-1.5 flex flex-col space-y-1.5 ${className}`}>
         <div className="flex items-center space-x-1">
           <input
             type="email"
@@ -79,17 +87,35 @@ export function NotifyMeButton({ productId, defaultEmail = '', className = '' }:
             }}
             placeholder="Enter email..."
             required
-            className="w-28 text-[11px] px-2 py-0.5 border border-border rounded focus:outline-none focus:border-[#C9A94E] bg-white text-text-main"
+            className="w-36 text-[11px] px-2 py-1 border border-border rounded focus:outline-none focus:border-[#C9A94E] bg-white text-text-main"
           />
           <button
             type="button"
             onClick={() => handleSubscribe(email)}
             disabled={loading}
-            className="px-2 py-0.5 bg-[#C9A94E] text-white text-[11px] font-medium rounded hover:bg-[#b0923e] transition-colors flex items-center justify-center shrink-0 disabled:opacity-50"
+            className="px-2.5 py-1 bg-[#C9A94E] text-white text-[11px] font-medium rounded hover:bg-[#b0923e] transition-colors flex items-center justify-center shrink-0 disabled:opacity-50"
           >
             {loading ? <Loader2 size={10} className="animate-spin" /> : 'Submit'}
           </button>
         </div>
+        <label className="flex items-center gap-1.5 text-[10px] text-text-muted cursor-pointer">
+          <input
+            type="checkbox"
+            checked={whatsappOptIn}
+            onChange={(e) => setWhatsappOptIn(e.target.checked)}
+            className="rounded border-border accent-[#25D366]"
+          />
+          <span>Also notify me on WhatsApp</span>
+        </label>
+        {whatsappOptIn && (
+          <input
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="WhatsApp number (+91)"
+            className="w-48 text-[11px] px-2 py-1 border border-border rounded focus:outline-none focus:border-[#25D366] bg-white text-text-main"
+          />
+        )}
         {error && <span className="text-[10px] text-red-500">{error}</span>}
       </div>
     );

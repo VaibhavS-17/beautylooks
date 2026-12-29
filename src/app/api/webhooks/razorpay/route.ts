@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { notifyOrderConfirmed, notifyOrderStatusChange } from '@/lib/whatsapp/service';
 export async function POST(req: Request) {
   try {
     const rawBody = await req.text();
@@ -63,6 +64,10 @@ export async function POST(req: Request) {
               items: orderItems
             });
           }
+
+          await notifyOrderStatusChange(existingOrder.id, 'failed').catch((err) =>
+            console.error('[WhatsApp] Razorpay webhook payment.failed error:', err)
+          );
         }
       }
     } else if (event === 'payment.captured' || event === 'order.paid') {
@@ -90,6 +95,9 @@ export async function POST(req: Request) {
             .eq('id', existingOrder.id);
             
           // Note: Stock is already atomically decremented during order creation.
+          await notifyOrderConfirmed(existingOrder.id).catch((err) =>
+            console.error('[WhatsApp] Razorpay webhook order.paid error:', err)
+          );
         }
       }
     }

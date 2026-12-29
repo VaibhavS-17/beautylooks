@@ -9,6 +9,8 @@ import { Package, MessageCircle, ChevronLeft, CheckCircle2, Circle, X } from 'lu
 import { InvoicePrintView, BuyItAgainButton, PrintInvoiceButton } from '@/components/shared/InvoicePrintView';
 import { ScrollToTopOnMount } from '@/components/layout/ScrollToTop';
 import { OrderItem } from '@/lib/types';
+import { getPublicWhatsAppSupportNumber } from '@/lib/whatsapp/config';
+import { buildWaMeUrl } from '@/lib/whatsapp/phone';
 
 const ORDER_STEPS = ['Order Placed', 'Confirmed', 'Shipped', 'Delivered'] as const;
 
@@ -98,6 +100,11 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ o
     created_at,
     total_amount,
     status,
+    courier_name,
+    tracking_number,
+    tracking_url,
+    shipped_at,
+    delivered_at,
     shipping_address,
     order_items(
       quantity,
@@ -113,6 +120,12 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ o
   if (error || !order) {
     notFound();
   }
+
+  const supportWhatsAppNumber = await getPublicWhatsAppSupportNumber();
+  const trackOrderWhatsAppUrl = buildWaMeUrl(
+    supportWhatsAppNumber,
+    `Hi, I would like to track my order: ${order.id}`
+  );
 
   let addr = (order.shipping_address as any) || {};
   const hasName = Boolean(addr.fullName || addr.full_name || addr.name);
@@ -186,7 +199,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ o
           </div>
           <div className="flex items-center gap-3">
             <a 
-              href={`https://wa.me/919876543210?text=${encodeURIComponent(`Hi, I would like to track my order: ${order.id}`)}`}
+              href={trackOrderWhatsAppUrl}
               target="_blank" 
               rel="noopener noreferrer"
               className="flex items-center justify-center space-x-2 text-sm font-semibold text-[#25D366] border border-[#25D366]/30 px-4 py-2 rounded-lg hover:bg-[#25D366]/10 transition-colors shadow-sm bg-white flex-1 sm:flex-none"
@@ -204,6 +217,32 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ o
             <div className="glass-card bg-white border border-[#EFECE6] p-6 rounded-2xl shadow-sm">
               <h2 className="text-lg font-display font-semibold text-[#9A7B2F] border-b border-[#EFECE6] pb-4 mb-4">Order Status</h2>
               <OrderStepper status={order.status} />
+              {(order.courier_name || order.tracking_number || order.tracking_url) && (
+                <div className="mt-4 pt-4 border-t border-[#EFECE6] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-sm">
+                  <div className="space-y-0.5">
+                    {order.courier_name && (
+                      <p className="text-[#4E463F]">
+                        <span className="font-semibold">Courier:</span> {order.courier_name}
+                      </p>
+                    )}
+                    {order.tracking_number && (
+                      <p className="text-[#4E463F] font-mono text-xs">
+                        <span className="font-sans font-semibold text-sm">AWB / Tracking #:</span> {order.tracking_number}
+                      </p>
+                    )}
+                  </div>
+                  {order.tracking_url && (
+                    <a
+                      href={order.tracking_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#C9A94E] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#b0923e] transition-colors"
+                    >
+                      Track Shipment
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="glass-card bg-white border border-[#EFECE6] p-6 rounded-2xl shadow-sm">

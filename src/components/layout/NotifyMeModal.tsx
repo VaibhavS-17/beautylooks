@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { X, Bell, Check, Mail, Loader2 } from 'lucide-react';
+import { X, Bell, Check, Mail, Loader2, MessageCircle } from 'lucide-react';
 import { subscribeRestockNotification } from '@/app/actions/notificationActions';
 import { useNotificationStore } from '@/lib/store';
 import { createClient } from '@/lib/supabase/client';
@@ -16,6 +16,8 @@ interface NotifyMeModalProps {
 
 export default function NotifyMeModal({ isOpen, onClose, productId, productName }: NotifyMeModalProps) {
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
   const [error, setError] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -39,6 +41,8 @@ export default function NotifyMeModal({ isOpen, onClose, productId, productName 
 
   const handleClose = useCallback(() => {
     setEmail('');
+    setPhone('');
+    setWhatsappOptIn(false);
     setError('');
     setIsSuccess(false);
     setIsSubmitting(false);
@@ -134,8 +138,13 @@ export default function NotifyMeModal({ isOpen, onClose, productId, productName 
       return;
     }
 
-    // Check if already subscribed locally
-    if (isSubscribed(productId, email)) {
+    if (whatsappOptIn && phone.replace(/\D/g, '').length < 10) {
+      setError('Please enter a valid 10-digit WhatsApp number.');
+      return;
+    }
+
+    // Check if already subscribed locally without adding a new WhatsApp opt-in
+    if (!whatsappOptIn && isSubscribed(productId, email)) {
       setIsSuccess(true);
       return;
     }
@@ -146,6 +155,8 @@ export default function NotifyMeModal({ isOpen, onClose, productId, productName 
       const result = await subscribeRestockNotification({
         productId,
         email: email.trim(),
+        phone: whatsappOptIn ? phone.trim() : undefined,
+        whatsappOptIn,
       });
 
       if (result.success) {
@@ -251,6 +262,42 @@ export default function NotifyMeModal({ isOpen, onClose, productId, productName 
                 )}
                 {error && (
                   <p className="text-xs text-red-500 mt-1.5">{error}</p>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-border bg-secondary/40 p-3 space-y-2.5">
+                <label className="flex items-start gap-2.5 text-xs text-text-main cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={whatsappOptIn}
+                    onChange={(e) => {
+                      setWhatsappOptIn(e.target.checked);
+                      if (error) setError('');
+                    }}
+                    disabled={isSubmitting}
+                    className="mt-0.5 rounded border-border accent-[#25D366]"
+                  />
+                  <span className="leading-relaxed">
+                    <span className="font-semibold">Also notify me on WhatsApp</span>{' '}
+                    <span className="text-text-muted">(optional)</span>
+                  </span>
+                </label>
+                {whatsappOptIn && (
+                  <div className="relative">
+                    <MessageCircle className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#25D366]" />
+                    <input
+                      id="notify-whatsapp-phone"
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        if (error) setError('');
+                      }}
+                      placeholder="10-digit WhatsApp number"
+                      disabled={isSubmitting}
+                      className="w-full bg-white border border-border rounded-xl pl-10 pr-4 py-2.5 text-sm focus:ring-2 focus:ring-[#25D366]/30 focus:border-[#25D366] outline-none transition-all disabled:opacity-60"
+                    />
+                  </div>
                 )}
               </div>
 

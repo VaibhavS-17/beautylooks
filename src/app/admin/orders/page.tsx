@@ -18,6 +18,9 @@ export default async function AdminOrdersPage() {
       shipping_address,
       razorpay_order_id,
       razorpay_payment_id,
+      courier_name,
+      tracking_number,
+      tracking_url,
 
       profiles (
         full_name,
@@ -84,6 +87,25 @@ export default async function AdminOrdersPage() {
     }
   }
 
+  // Best-effort lookup for latest WhatsApp delivery status per order
+  const latestWaByOrder = new Map<string, string>();
+  try {
+    const { data: waRows } = await supabase
+      .from('whatsapp_logs')
+      .select('order_id, status, created_at')
+      .not('order_id', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(500);
+
+    for (const row of waRows || []) {
+      if (row.order_id && !latestWaByOrder.has(row.order_id)) {
+        latestWaByOrder.set(row.order_id, row.status);
+      }
+    }
+  } catch {
+    // Ignore before migration 020 is applied
+  }
+
   const mappedOrders = (ordersData || []).map((ord: any) => ({
     id: ord.id,
     customerName: ord.profiles?.full_name || 'Anonymous Customer',
@@ -95,6 +117,10 @@ export default async function AdminOrdersPage() {
     shippingAddress: ord.shipping_address,
     razorpayOrderId: ord.razorpay_order_id,
     razorpayPaymentId: ord.razorpay_payment_id,
+    courierName: ord.courier_name || null,
+    trackingNumber: ord.tracking_number || null,
+    trackingUrl: ord.tracking_url || null,
+    whatsappStatus: latestWaByOrder.get(ord.id) || null,
 
     items: (ord.order_items || []).map((item: any) => ({
       name: item.products?.name || 'Product',

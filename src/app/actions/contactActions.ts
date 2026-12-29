@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { rateLimit } from '@/lib/rate-limit';
+import { notifyAdminNewContact } from '@/lib/whatsapp/service';
 
 const contactSchema = z.object({
   name: z.string().min(1, 'Name is required').max(100),
@@ -39,7 +40,7 @@ export async function submitContactForm(formData: {
 
     const supabase = createAdminClient();
     
-    const { error } = await supabase
+    const { data: inserted, error } = await supabase
       .from('contact_messages')
       .insert([
         {
@@ -50,11 +51,19 @@ export async function submitContactForm(formData: {
           message: parsed.data.message,
           status: 'unread'
         }
-      ]);
+      ])
+      .select('id')
+      .single();
 
     if (error) {
       console.error('Error submitting contact form:', error);
       return { success: false, error: 'Failed to submit message. Please try again later.' };
+    }
+
+    if (inserted?.id) {
+      await notifyAdminNewContact(inserted.id).catch((err) =>
+        console.error('[WhatsApp] submitContactForm alert error:', err)
+      );
     }
 
     revalidatePath('/admin');

@@ -1,6 +1,6 @@
 # Architecture Overview
 
-Beauty Looks Mumbai is a full-stack e-commerce app built with the **Next.js 16 App Router**, **React 19**, **TypeScript**, and **Supabase** (PostgreSQL + Auth + Storage). It uses **Razorpay** for payments, **Resend** for back-in-stock emails, and **Zustand** for client-side cart, wishlist, and notification state.
+Beauty Looks Mumbai is a full-stack e-commerce app built with the **Next.js 16 App Router**, **React 19**, **TypeScript**, and **Supabase** (PostgreSQL + Auth + Storage). It uses **Razorpay** for payments, **Resend** for back-in-stock emails, **Meta WhatsApp Cloud API** for automated WhatsApp notifications and click-to-chat support, and **Zustand** for client-side cart, wishlist, and notification state.
 
 ## High-Level System Diagram
 
@@ -12,14 +12,16 @@ flowchart LR
     Proxy["src/proxy.ts (Auth & Role Gate)"]
     Pages["Pages & Layouts (RSC + Client)"]
     Actions["Server Actions (src/app/actions/)"]
-    Webhook["API Route (/api/webhooks/razorpay)"]
+    Webhook["API Routes (/api/webhooks/*, /api/cron/*)"]
     Email["Email Service (src/lib/emailService.ts)"]
+    WhatsApp["WhatsApp Service (src/lib/whatsapp/)"]
   end
 
   subgraph Services["External Services"]
     Supa["Supabase (Postgres, Auth, Storage, RLS)"]
     Razorpay["Razorpay (Payments & Webhooks)"]
     Resend["Resend (Transactional Email)"]
+    MetaWA["Meta WhatsApp Cloud API"]
   end
 
   Browser --> Proxy
@@ -28,10 +30,14 @@ flowchart LR
   Actions --> Supa
   Actions --> Razorpay
   Actions --> Email
+  Actions --> WhatsApp
   Email --> Resend
+  WhatsApp --> MetaWA
   Pages --> Supa
   Razorpay --> Webhook
+  MetaWA --> Webhook
   Webhook --> Supa
+  Webhook --> WhatsApp
   Browser -.->|"Checkout Modal"| Razorpay
 ```
 
@@ -43,8 +49,8 @@ flowchart LR
 | **Shared Components** | `src/components/` | Grouped by domain: `layout/`, `product/`, `account/`, `admin/`, `shared/` |
 | **Route Protection** | `src/proxy.ts` | Default-deny auth guard checking Supabase sessions via `getUser()` and enforcing `role = 'admin'` on `/admin/*` |
 | **Mutations / Backend Logic** | `src/app/actions/` | Next.js Server Actions validated with **Zod** and protected by DB-backed rate limiting |
-| **Webhooks & Callbacks** | `src/app/api/webhooks/razorpay/route.ts`, `src/app/auth/callback/route.ts` | Razorpay HMAC-verified payment webhooks and Supabase OAuth/recovery code exchange |
-| **State & Utilities** | `src/lib/` | Zustand stores (`store.ts`), Supabase client helpers (`supabase/`), email sender (`emailService.ts`), rate limiter (`rate-limit.ts`), types (`types.ts`), and static/helper data (`data.ts`) |
+| **Webhooks & Callbacks** | `src/app/api/webhooks/razorpay/route.ts`, `src/app/api/webhooks/whatsapp/route.ts`, `src/app/api/cron/abandoned-carts/route.ts`, `src/app/auth/callback/route.ts` | Razorpay & Meta WhatsApp HMAC-verified webhooks, `CRON_SECRET`-protected abandoned cart reminder job, and Supabase OAuth/recovery code exchange |
+| **State & Utilities** | `src/lib/` | Zustand stores (`store.ts`), Supabase client helpers (`supabase/`), email sender (`emailService.ts`), WhatsApp Cloud API integration (`whatsapp/`), rate limiter (`rate-limit.ts`), types (`types.ts`), and static/helper data (`data.ts`) |
 | **Database & Security** | `supabase/migrations/` | SQL schema, Row Level Security (RLS) policies, triggers, and RPC functions |
 
 ## Route Groups
@@ -53,7 +59,7 @@ flowchart LR
 - **Public Info Pages:** `/about`, `/contact`, `/faq`, `/shipping`, `/returns`, `/privacy`, `/terms`
 - **Auth Pages:** `/login`, `/register`, `/forgot-password`, `/reset-password`, `/auth/callback`
 - **Customer Account (Protected):** `/account` (redirects to `/account/orders` via `next.config.ts`), `/account/orders`, `/account/orders/[orderId]`, `/account/addresses`, `/account/profile`
-- **Admin Console (Admin Role Required):** `/admin` plus dedicated sub-routes for `orders`, `products`, `categories`, `brands`, `discounts`, `blogs`, `faqs`, `reviews`, `messages`, and `settings`
+- **Admin Console (Admin Role Required):** `/admin` plus dedicated sub-routes for `orders`, `products`, `categories`, `brands`, `discounts`, `blogs`, `faqs`, `reviews`, `messages`, `whatsapp`, and `settings`
 
 > **Heads-up for developers:** `src/proxy.ts` uses a `PUBLIC_ROUTES` allowlist (default-deny). When adding a new public page—or troubleshooting access to `/forgot-password` and `/reset-password`, which are currently not listed there—check `PUBLIC_ROUTES` in `src/proxy.ts`.
 

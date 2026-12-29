@@ -18,7 +18,8 @@ import {
   X,
   LogOut,
   ExternalLink,
-  Mail
+  Mail,
+  MessageCircle
 } from 'lucide-react';
 
 interface AdminSidebarProps {
@@ -31,6 +32,7 @@ interface AdminSidebarProps {
     blogs: number;
     discounts: number;
     messages: number;
+    whatsappFailed?: number;
   };
 }
 
@@ -49,6 +51,7 @@ export default function AdminSidebar({ counts }: AdminSidebarProps) {
     { id: 'brands', label: 'Brands', icon: Award, href: '/admin/brands', count: counts.brands },
     { id: 'blogs', label: 'Journal', icon: FileText, href: '/admin/blogs', count: counts.blogs },
     { id: 'discounts', label: 'Discounts', icon: Percent, href: '/admin/discounts', count: counts.discounts },
+    { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle, href: '/admin/whatsapp', count: counts.whatsappFailed ? counts.whatsappFailed : null },
     { id: 'settings', label: 'Store Settings', icon: Settings, href: '/admin/settings', count: null },
   ];
 

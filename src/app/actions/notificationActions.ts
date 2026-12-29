@@ -4,22 +4,39 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { rateLimit } from '@/lib/rate-limit';
 import { z } from 'zod';
 
+import { normalizeIndianPhone } from '@/lib/whatsapp/phone';
+
 const restockSchema = z.object({
   productId: z.string().uuid('Invalid product ID'),
   email: z.string().email('Invalid email address').max(254),
+  phone: z.string().max(20).optional().or(z.literal('')),
+  whatsappOptIn: z.boolean().optional(),
 });
 
 export async function subscribeRestockNotification({
   productId,
   email,
+  phone,
+  whatsappOptIn,
 }: {
   productId: string;
   email: string;
+  phone?: string;
+  whatsappOptIn?: boolean;
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    const parsed = restockSchema.safeParse({ productId, email });
+    const parsed = restockSchema.safeParse({ productId, email, phone, whatsappOptIn });
     if (!parsed.success) {
       return { success: false, error: parsed.error.issues[0]?.message || 'Invalid input.' };
+    }
+
+    let normalizedPhone: string | null = null;
+    const optedIn = Boolean(parsed.data.whatsappOptIn);
+    if (optedIn) {
+      normalizedPhone = normalizeIndianPhone(parsed.data.phone);
+      if (!normalizedPhone) {
+        return { success: false, error: 'Please enter a valid WhatsApp phone number.' };
+      }
     }
 
     const supabase = createAdminClient();
@@ -31,14 +48,24 @@ export async function subscribeRestockNotification({
     // Check for existing active (pending) subscription
     const { data: existing } = await supabase
       .from('restock_notifications')
-      .select('id')
+      .select('id, whatsapp_opt_in')
       .eq('product_id', productId)
       .eq('email', normalizedEmail)
       .eq('status', 'pending')
       .maybeSingle();
 
     if (existing) {
-      // Already subscribed — treat as success (idempotent)
+      // Allow adding WhatsApp opt-in to an existing pending email subscription
+      if (optedIn && normalizedPhone) {
+        await supabase
+          .from('restock_notifications')
+          .update({
+            phone: normalizedPhone,
+            whatsapp_opt_in: true,
+            whatsapp_status: 'pending',
+          })
+          .eq('id', existing.id);
+      }
       return { success: true };
     }
 
@@ -48,6 +75,9 @@ export async function subscribeRestockNotification({
       .insert({
         product_id: productId,
         email: normalizedEmail,
+        phone: normalizedPhone,
+        whatsapp_opt_in: optedIn,
+        whatsapp_status: optedIn ? 'pending' : 'not_requested',
         status: 'pending',
       });
 

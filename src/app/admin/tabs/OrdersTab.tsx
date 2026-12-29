@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Search, Loader2, ChevronDown, ChevronUp, MapPin, CreditCard, CheckSquare, Square, Download, Filter, CheckCircle2, XCircle } from 'lucide-react';
+import { Search, Loader2, ChevronDown, ChevronUp, MapPin, CreditCard, CheckSquare, Square, Download, Filter, CheckCircle2, XCircle, MessageCircle, Truck, X } from 'lucide-react';
 import Image from 'next/image';
 import { formatPrice } from '@/lib/data';
 import AdminConfirmationModal from '../components/AdminConfirmationModal';
@@ -18,6 +18,10 @@ interface AdminOrder {
   shippingAddress?: any;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
+  courierName?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  whatsappStatus?: string | null;
 
   items?: Array<{ name: string; quantity: number; unitPrice: number; image?: string }>;
 }
@@ -25,15 +29,22 @@ interface AdminOrder {
 interface OrdersTabProps {
   orders: AdminOrder[];
   updatingOrderId: string | null;
-  handleOrderStatus: (id: string, status: any) => Promise<void>;
-
+  handleOrderStatus: (
+    id: string,
+    status: any,
+    shippingMeta?: { courierName?: string; trackingNumber?: string; trackingUrl?: string }
+  ) => Promise<void>;
+  handleResendWhatsApp?: (
+    orderId: string,
+    eventType: 'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'failed'
+  ) => Promise<void>;
 }
 
 export default function OrdersTab({
   orders,
   updatingOrderId,
   handleOrderStatus,
-
+  handleResendWhatsApp,
 }: OrdersTabProps) {
   const [orderSearch, setOrderSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -64,6 +75,14 @@ export default function OrdersTab({
     action: async () => {},
   });
   const [isModalLoading, setIsModalLoading] = useState(false);
+
+  // Shipped Tracking Modal State
+  const [shipModalOrder, setShipModalOrder] = useState<AdminOrder | null>(null);
+  const [courierName, setCourierName] = useState('');
+  const [trackingNumber, setTrackingNumber] = useState('');
+  const [trackingUrl, setTrackingUrl] = useState('');
+  const [resendingOrderId, setResendingOrderId] = useState<string | null>(null);
+  const [resendEvent, setResendEvent] = useState<'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'failed'>('confirmed');
 
   // Filter orders
   const filteredOrders = orders.filter(o => {
@@ -121,6 +140,15 @@ export default function OrdersTab({
   };
 
   const requestStatusChange = (orderId: string, nextStatus: string) => {
+    if (nextStatus === 'shipped') {
+      const targetOrder = orders.find(o => o.id === orderId) || null;
+      setShipModalOrder(targetOrder);
+      setCourierName(targetOrder?.courierName || '');
+      setTrackingNumber(targetOrder?.trackingNumber || '');
+      setTrackingUrl(targetOrder?.trackingUrl || '');
+      return;
+    }
+
     setConfirmModal({
       isOpen: true,
       title: `Confirm Status Transition`,
@@ -133,6 +161,19 @@ export default function OrdersTab({
         setConfirmModal(prev => ({ ...prev, isOpen: false }));
       }
     });
+  };
+
+  const submitShipModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shipModalOrder) return;
+    setIsModalLoading(true);
+    await handleOrderStatus(shipModalOrder.id, 'shipped', {
+      courierName: courierName.trim() || undefined,
+      trackingNumber: trackingNumber.trim() || undefined,
+      trackingUrl: trackingUrl.trim() || undefined,
+    });
+    setIsModalLoading(false);
+    setShipModalOrder(null);
   };
 
   const requestBulkAction = () => {
@@ -185,6 +226,95 @@ export default function OrdersTab({
         onConfirm={confirmModal.action}
         onClose={() => !isModalLoading && setConfirmModal(prev => ({ ...prev, isOpen: false }))}
       />
+
+      {shipModalOrder && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={submitShipModal}
+            className="bg-white rounded-2xl border border-[#EFECE6] shadow-2xl w-full max-w-md p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-display font-semibold text-[#1C1917] flex items-center gap-2">
+                  <Truck size={18} className="text-[#CA8A04]" />
+                  Mark Order Shipped
+                </h3>
+                <p className="text-xs text-[#8A8177] mt-0.5">
+                  Order #{shipModalOrder.id.slice(0, 8).toUpperCase()} — optional tracking details included in the WhatsApp alert.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isModalLoading && setShipModalOrder(null)}
+                className="p-1.5 rounded-lg hover:bg-stone-100 text-[#8A8177]"
+                aria-label="Close modal"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8A8177] mb-1">
+                  Courier Name (optional)
+                </label>
+                <input
+                  type="text"
+                  value={courierName}
+                  onChange={(e) => setCourierName(e.target.value)}
+                  placeholder="e.g., Delhivery, Blue Dart, Shiprocket"
+                  className="w-full px-3 py-2 text-sm border border-[#EFECE6] rounded-xl focus:outline-none focus:border-[#CA8A04]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8A8177] mb-1">
+                  AWB / Tracking Number (optional)
+                </label>
+                <input
+                  type="text"
+                  value={trackingNumber}
+                  onChange={(e) => setTrackingNumber(e.target.value)}
+                  placeholder="e.g., 1234567890"
+                  className="w-full px-3 py-2 text-sm font-mono border border-[#EFECE6] rounded-xl focus:outline-none focus:border-[#CA8A04]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8A8177] mb-1">
+                  Tracking URL (optional)
+                </label>
+                <input
+                  type="url"
+                  value={trackingUrl}
+                  onChange={(e) => setTrackingUrl(e.target.value)}
+                  placeholder="https://track.example.com/..."
+                  className="w-full px-3 py-2 text-sm border border-[#EFECE6] rounded-xl focus:outline-none focus:border-[#CA8A04]"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isModalLoading}
+                onClick={() => setShipModalOrder(null)}
+                className="px-4 py-2 rounded-xl border border-[#EFECE6] text-xs font-semibold text-[#4E463F] hover:bg-stone-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isModalLoading}
+                className="px-4 py-2 rounded-xl bg-[#CA8A04] text-white text-xs font-semibold hover:bg-[#b07903] disabled:opacity-60 inline-flex items-center gap-1.5"
+              >
+                {isModalLoading && <Loader2 size={13} className="animate-spin" />}
+                <span>Save &amp; Notify Customer</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
@@ -451,6 +581,68 @@ export default function OrdersTab({
                                       <span>⚠️ Order marked Failed at:</span>
                                       <span className="font-mono">{order.failedAt}</span>
                                     </p>
+                                  )}
+
+                                  {(order.courierName || order.trackingNumber || order.trackingUrl) && (
+                                    <div className="border-t border-[#EFECE6] pt-2 space-y-1 text-xs">
+                                      <span className="text-[10px] text-[#8C8885] font-semibold uppercase tracking-wider flex items-center gap-1">
+                                        <Truck size={11} />
+                                        Shipment Tracking
+                                      </span>
+                                      {order.courierName && <p><span className="text-stone-500">Courier:</span> {order.courierName}</p>}
+                                      {order.trackingNumber && <p><span className="text-stone-500">AWB:</span> <span className="font-mono">{order.trackingNumber}</span></p>}
+                                      {order.trackingUrl && (
+                                        <a href={order.trackingUrl} target="_blank" rel="noopener noreferrer" className="text-[#CA8A04] underline">
+                                          Open tracking link
+                                        </a>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {handleResendWhatsApp && (
+                                    <div className="border-t border-[#EFECE6] pt-3 space-y-2">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[10px] text-[#8C8885] font-semibold uppercase tracking-wider flex items-center gap-1">
+                                          <MessageCircle size={11} className="text-[#25D366]" />
+                                          WhatsApp Updates
+                                        </span>
+                                        {order.whatsappStatus && (
+                                          <span className="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            {order.whatsappStatus}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <select
+                                          value={resendEvent}
+                                          onChange={(e) =>
+                                            setResendEvent(
+                                              e.target.value as 'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'failed'
+                                            )
+                                          }
+                                          className="px-2 py-1 text-[11px] border border-[#EFECE6] rounded-lg bg-white"
+                                        >
+                                          <option value="confirmed">Order Confirmed</option>
+                                          <option value="shipped">Order Shipped</option>
+                                          <option value="delivered">Order Delivered</option>
+                                          <option value="cancelled">Order Cancelled</option>
+                                          <option value="failed">Payment Failed</option>
+                                        </select>
+                                        <button
+                                          type="button"
+                                          disabled={resendingOrderId === order.id}
+                                          onClick={async () => {
+                                            setResendingOrderId(order.id);
+                                            await handleResendWhatsApp(order.id, resendEvent);
+                                            setResendingOrderId(null);
+                                          }}
+                                          className="px-2.5 py-1 rounded-lg bg-[#25D366] text-white text-[11px] font-semibold hover:bg-[#1fb858] disabled:opacity-50 inline-flex items-center gap-1"
+                                        >
+                                          {resendingOrderId === order.id ? <Loader2 size={11} className="animate-spin" /> : <MessageCircle size={11} />}
+                                          <span>Resend WhatsApp</span>
+                                        </button>
+                                      </div>
+                                    </div>
                                   )}
                                 </div>
                               </div>

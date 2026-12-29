@@ -17,10 +17,12 @@ erDiagram
   profiles ||--o{ blog_posts : "authors"
 
   orders ||--o{ order_items : "contains"
+  orders ||--o{ whatsapp_logs : "logs notifications"
   products ||--o{ order_items : "referenced by"
   products ||--o{ reviews : "receives"
   products ||--o{ wishlist_items : "saved in"
   products ||--o{ restock_notifications : "triggers"
+  abandoned_cart_leads ||--o{ whatsapp_logs : "logs reminders"
 ```
 
 ## Tables by Domain
@@ -32,7 +34,8 @@ erDiagram
 | `brands` | Brand metadata and slugs |
 | `products` | Core catalog items (price, `sale_price`, `stock_quantity`, images, FAQs, slug) |
 | `blog_posts` | Skincare guides and blog articles (optional author link to `profiles`) |
-| `site_settings` | Store-wide configuration (including hero desktop & mobile image URLs) |
+| `site_settings` | Store-wide public configuration (hero desktop & mobile image URLs, public `whatsapp_support_number`) |
+| `whatsapp_settings` | Admin-only WhatsApp Cloud API operational config (toggles, dry-run mode, alert numbers, template overrides) |
 
 ### Users & Shopping
 | Table | Purpose |
@@ -42,17 +45,18 @@ erDiagram
 | `carts` | Persistent JSONB cart items for signed-in users |
 | `wishlist_items` | Saved user-to-product wishlist entries |
 | `cart_sessions` | Guest/session cart tracking (introduced in `015_premium_features.sql`) |
-| `abandoned_cart_leads` | Leads captured for abandoned carts (`015_premium_features.sql`) |
+| `abandoned_cart_leads` | Opted-in abandoned cart leads with WhatsApp reminder tracking and conversion link |
 
 ### Orders, Promotions & Engagement
 | Table | Purpose |
 | --- | --- |
-| `orders` | Order header (status enum, total, shipping address JSON, Razorpay IDs, `failed_at`) |
+| `orders` | Order header (status enum, total, shipping address JSON, Razorpay IDs, `failed_at`, courier & tracking metadata) |
 | `order_items` | Line items snapshot per order (`product_id`, `quantity`, `unit_price`) |
 | `discount_codes` | Coupon codes, percentages, active window, and usage counts |
 | `reviews` | Product ratings, text, and optional photo URL |
-| `restock_notifications` | Pending/sent email alerts for out-of-stock products |
+| `restock_notifications` | Pending/sent email alerts and optional WhatsApp opt-in alerts for out-of-stock products |
 | `contact_messages` | Messages submitted via `/contact` (reviewed in `/admin/messages`) |
+| `whatsapp_logs` | WhatsApp outbound audit trail, delivery statuses (`sent`, `delivered`, `read`, `failed`, `dry_run`), and unique idempotency keys |
 
 ### Infrastructure
 | Table | Purpose |
@@ -84,6 +88,7 @@ erDiagram
 
 ## Migration Notes
 
-Migrations live in `supabase/migrations/` (`001` through `019`):
+Migrations live in `supabase/migrations/` (`001` through `020`):
 - **Historical payment migrations:** `004_remove_razorpay.sql` removed Razorpay fields, and `005_restore_razorpay.sql` restored them. The active app uses **Razorpay**.
 - **Duplicate numbering:** There are two `016_` files (`016_fix_critical_rls.sql` and `016_hero_mobile_image.sql`). Both are independent and safe to apply in alphabetical order when setting up a fresh database.
+- **WhatsApp integration:** `020_whatsapp_integration.sql` adds `whatsapp_settings`, `whatsapp_logs`, public `site_settings.whatsapp_support_number`, order tracking columns, and WhatsApp opt-in fields on `restock_notifications` and `abandoned_cart_leads`; `021_whatsapp_fk_indexes.sql` adds covering partial indexes for the new foreign keys.

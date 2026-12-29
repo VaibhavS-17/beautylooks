@@ -160,3 +160,34 @@ sequenceDiagram
 ```
 
 **Key files:** `src/app/actions/notificationActions.ts`, `src/app/actions/adminActions.ts`, `src/lib/emailService.ts`
+
+---
+
+## 6. WhatsApp Notifications, Recovery & Delivery Tracking Flow
+
+Automated WhatsApp updates run through the Meta Cloud API with strict idempotency, dry-run fallback when credentials are unset, and delivery status updates via Meta's webhook.
+
+```mermaid
+flowchart LR
+  Triggers["Order / Admin / Restock / Contact / Cron Triggers"]
+  WaSvc["WhatsApp Service (src/lib/whatsapp/service.ts)"]
+  Logs[("whatsapp_logs (idempotency_key)")]
+  Meta["Meta WhatsApp Cloud API"]
+  Hook["POST /api/webhooks/whatsapp"]
+  AdminUI["/admin/whatsapp & /admin/orders"]
+
+  Triggers --> WaSvc
+  WaSvc -->|"Reserve unique key"| Logs
+  WaSvc -->|"Dry-run if unset"| Logs
+  WaSvc -->|"Send template"| Meta
+  Meta -->|"sent / delivered / read / failed"| Hook
+  Hook -->|"Monotonic update"| Logs
+  AdminUI -->|"Logs, settings, test & manual resend"| WaSvc
+```
+
+- **Transactional order updates:** Order confirmed, shipped (with optional courier & tracking link), delivered, cancelled, and payment failed are sent using the shipping phone number.
+- **Explicit marketing opt-in:** Abandoned cart reminders (1 hour after opted-in checkout capture via `/api/cron/abandoned-carts`) and WhatsApp back-in-stock alerts require an unchecked opt-in checkbox.
+- **Admin alerts:** New confirmed orders and new contact form submissions notify the private recipient numbers configured in `whatsapp_settings`.
+- **Click-to-chat:** Floating storefront button, product detail inquiry button, checkout success, order details, and about page all share the single configurable `whatsapp_support_number`.
+
+**Key files:** `src/lib/whatsapp/service.ts`, `src/lib/whatsapp/templates.ts`, `src/lib/whatsapp/config.ts`, `src/lib/whatsapp/phone.ts`, `src/app/api/webhooks/whatsapp/route.ts`, `src/app/api/cron/abandoned-carts/route.ts`, `src/app/admin/whatsapp/WhatsAppClient.tsx`

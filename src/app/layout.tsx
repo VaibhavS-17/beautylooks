@@ -3,6 +3,7 @@ import { Inter, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import RootLayoutClient from "@/components/layout/RootLayoutClient";
 import { createPublicClient } from '@/lib/supabase/public';
+import { getPublicWhatsAppSupportNumber } from '@/lib/whatsapp/config';
 
 const inter = Inter({
   subsets: ["latin"],
@@ -40,13 +41,18 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   let categories: any[] = [];
+  let whatsappSupportNumber = '918879655807';
   try {
     const supabase = createPublicClient();
-    const { data } = await supabase
-      .from('categories')
-      .select('id, name, slug')
-      .order('created_at', { ascending: true });
+    const [{ data }, supportNum] = await Promise.all([
+      supabase
+        .from('categories')
+        .select('id, name, slug')
+        .order('created_at', { ascending: true }),
+      getPublicWhatsAppSupportNumber(),
+    ]);
     categories = data || [];
+    whatsappSupportNumber = supportNum;
   } catch {
     categories = [];
   }
@@ -64,7 +70,7 @@ export default async function RootLayout({
         )}
       </head>
       <body suppressHydrationWarning className="min-h-full flex flex-col font-sans">
-        <RootLayoutClient categories={categories || []}>{children}</RootLayoutClient>
+        <RootLayoutClient categories={categories || []} whatsappSupportNumber={whatsappSupportNumber}>{children}</RootLayoutClient>
       </body>
     </html>
   );

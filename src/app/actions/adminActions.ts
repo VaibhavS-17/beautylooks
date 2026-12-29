@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { processRestockNotifications } from '@/lib/emailService';
+import { notifyOrderStatusChange, notifyRestockWhatsApp } from '@/lib/whatsapp/service';
 
 // Helper to verify admin role
 async function verifyAdmin(supabase: SupabaseClient) {
@@ -242,6 +243,15 @@ export async function updateProduct(formData: FormData) {
         images: productImages,
       }).catch((err) =>
         console.error('[Restock] Failed to process notifications:', err)
+      );
+
+      await notifyRestockWhatsApp(idParsed.data, {
+        name: data.name,
+        slug,
+        price: data.price,
+        salePrice: data.salePrice ?? null,
+      }).catch((err) =>
+        console.error('[Restock] Failed to process WhatsApp notifications:', err)
       );
     }
 
@@ -740,7 +750,15 @@ export async function updateSiteSettings(formData: FormData) {
 
 const statusSchema = z.enum(['pending', 'payment_verifying', 'confirmed', 'shipped', 'delivered', 'cancelled', 'failed']);
 
-export async function updateOrderStatusAdmin(orderId: string, status: string) {
+export async function updateOrderStatusAdmin(
+  orderId: string,
+  status: string,
+  shippingMeta?: {
+    courierName?: string | null;
+    trackingNumber?: string | null;
+    trackingUrl?: string | null;
+  }
+) {
   const supabase = await createClient();
   const authCheck = await verifyAdmin(supabase);
   if (!authCheck.verified) return { error: authCheck.error };
@@ -773,14 +791,51 @@ export async function updateOrderStatusAdmin(orderId: string, status: string) {
       return { error: `Invalid transition from ${currentStatus} to ${nextStatus}` };
     }
 
-    const { error } = await supabase.from('orders').update({ 
-      status: statusParsed.data, 
-      updated_at: new Date().toISOString() 
-    }).eq('id', idParsed.data);
+    const nowIso = new Date().toISOString();
+    const updatePayload: Record<string, unknown> = {
+      status: statusParsed.data,
+      updated_at: nowIso,
+    };
+
+    if (nextStatus === 'shipped') {
+      updatePayload.shipped_at = nowIso;
+      if (shippingMeta?.courierName !== undefined) {
+        updatePayload.courier_name = shippingMeta.courierName?.trim() || null;
+      }
+      if (shippingMeta?.trackingNumber !== undefined) {
+        updatePayload.tracking_number = shippingMeta.trackingNumber?.trim() || null;
+      }
+      if (shippingMeta?.trackingUrl !== undefined) {
+        const cleanUrl = shippingMeta.trackingUrl?.trim() || null;
+        if (cleanUrl && !/^https?:\/\//i.test(cleanUrl)) {
+          return { error: 'Tracking URL must start with http:// or https://' };
+        }
+        updatePayload.tracking_url = cleanUrl;
+      }
+    } else if (nextStatus === 'delivered') {
+      updatePayload.delivered_at = nowIso;
+    }
+
+    const { error } = await supabase.from('orders').update(updatePayload).eq('id', idParsed.data);
 
     if (error) {
       console.error('Update order status error:', error);
       return { error: 'An unexpected error occurred.' };
+    }
+
+    if (
+      nextStatus === 'shipped' ||
+      nextStatus === 'delivered' ||
+      nextStatus === 'cancelled' ||
+      nextStatus === 'failed'
+    ) {
+      await notifyOrderStatusChange(idParsed.data, nextStatus, {
+        courierName: shippingMeta?.courierName,
+        trackingNumber: shippingMeta?.trackingNumber,
+        trackingUrl: shippingMeta?.trackingUrl,
+      }).catch((err) =>
+        console.error('[WhatsApp] updateOrderStatusAdmin notification error:', err)
+      );
     }
 
     revalidatePath('/admin');
