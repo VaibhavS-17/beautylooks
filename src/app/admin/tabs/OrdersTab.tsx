@@ -1,9 +1,18 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Search, Loader2, ChevronDown, ChevronUp, MapPin, CreditCard, CheckSquare, Square, Download, Filter, CheckCircle2, XCircle, MessageCircle, Truck, X } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { Search, Loader2, ChevronDown, ChevronUp, MapPin, CreditCard, CheckSquare, Square, Download, Filter, MessageCircle, Truck, X } from 'lucide-react';
 import Image from 'next/image';
 import { formatPrice } from '@/lib/data';
+import {
+  BULK_ORDER_STATUS_OPTIONS,
+  ORDER_STATUS_LABELS,
+  canTransitionOrderStatus,
+  getAvailableOrderTransitions,
+  shouldRestoreStockOnTransition,
+  type OrderStatus,
+} from '@/lib/orderStatus';
 import AdminConfirmationModal from '../components/AdminConfirmationModal';
 import { exportToCsv } from '../utils/exportToCsv';
 
@@ -12,7 +21,7 @@ interface AdminOrder {
   customerName: string;
   customerEmail: string;
   amount: number;
-  status: 'pending' | 'payment_verifying' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'failed';
+  status: OrderStatus;
   date: string;
   failedAt?: string | null;
   shippingAddress?: any;
@@ -26,14 +35,22 @@ interface AdminOrder {
   items?: Array<{ name: string; quantity: number; unitPrice: number; image?: string }>;
 }
 
+interface OrderStatusUpdateResult {
+  success: boolean;
+  error?: string;
+  warning?: string;
+  stockRestored?: boolean;
+}
+
 interface OrdersTabProps {
   orders: AdminOrder[];
   updatingOrderId: string | null;
   handleOrderStatus: (
     id: string,
-    status: any,
-    shippingMeta?: { courierName?: string; trackingNumber?: string; trackingUrl?: string }
-  ) => Promise<void>;
+    status: OrderStatus,
+    shippingMeta?: { courierName?: string; trackingNumber?: string; trackingUrl?: string },
+    options?: { silent?: boolean }
+  ) => Promise<OrderStatusUpdateResult>;
   handleResendWhatsApp?: (
     orderId: string,
     eventType: 'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'failed'
@@ -53,7 +70,7 @@ export default function OrdersTab({
   
   const [expandedOrders, setExpandedOrders] = useState<Set<string>>(new Set());
   const [selectedOrders, setSelectedOrders] = useState<Set<string>>(new Set());
-  const [bulkStatus, setBulkStatus] = useState<string>('shipped');
+  const [bulkStatus, setBulkStatus] = useState<OrderStatus>('shipped');
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
 
   // Pagination state
@@ -139,26 +156,38 @@ export default function OrdersTab({
     });
   };
 
-  const requestStatusChange = (orderId: string, nextStatus: string) => {
+  const requestStatusChange = (order: AdminOrder, nextStatus: OrderStatus) => {
     if (nextStatus === 'shipped') {
-      const targetOrder = orders.find(o => o.id === orderId) || null;
-      setShipModalOrder(targetOrder);
-      setCourierName(targetOrder?.courierName || '');
-      setTrackingNumber(targetOrder?.trackingNumber || '');
-      setTrackingUrl(targetOrder?.trackingUrl || '');
+      setShipModalOrder(order);
+      setCourierName(order.courierName || '');
+      setTrackingNumber(order.trackingNumber || '');
+      setTrackingUrl(order.trackingUrl || '');
       return;
     }
 
+    const notes: string[] = [];
+    if (order.status === 'pending' && nextStatus === 'confirmed') {
+      notes.push('This bypasses automatic payment verification and counts the order toward revenue.');
+    }
+    if (shouldRestoreStockOnTransition(order.status, nextStatus)) {
+      notes.push('Reserved product stock will be restored to inventory.');
+    }
+
+    const baseMessage = `Are you sure you want to change order #${order.id.slice(0, 8)} status to "${ORDER_STATUS_LABELS[nextStatus].toUpperCase()}"?`;
+    const fullMessage = notes.length > 0 ? `${baseMessage} ${notes.join(' ')}` : baseMessage;
     setConfirmModal({
       isOpen: true,
       title: `Confirm Status Transition`,
-      message: `Are you sure you want to change order #${orderId.slice(0, 8)} status to "${nextStatus.toUpperCase()}"?`,
+      message: fullMessage,
       isDanger: nextStatus === 'cancelled' || nextStatus === 'failed',
       action: async () => {
         setIsModalLoading(true);
-        await handleOrderStatus(orderId, nextStatus);
-        setIsModalLoading(false);
-        setConfirmModal(prev => ({ ...prev, isOpen: false }));
+        try {
+          await handleOrderStatus(order.id, nextStatus);
+        } finally {
+          setIsModalLoading(false);
+          setConfirmModal(prev => ({ ...prev, isOpen: false }));
+        }
       }
     });
   };
@@ -177,19 +206,74 @@ export default function OrdersTab({
   };
 
   const requestBulkAction = () => {
+    const selectedOrderObjects = orders.filter(o => selectedOrders.has(o.id));
+    const eligibleOrders = selectedOrderObjects.filter(o => canTransitionOrderStatus(o.status, bulkStatus));
+    const skippedCount = selectedOrderObjects.length - eligibleOrders.length;
+
+    if (eligibleOrders.length === 0) {
+      toast.error(`None of the selected orders can transition to ${ORDER_STATUS_LABELS[bulkStatus]}.`);
+      return;
+    }
+
+    const notes: string[] = [];
+    if (skippedCount > 0) {
+      notes.push(`${skippedCount} incompatible order${skippedCount !== 1 ? 's' : ''} will be skipped.`);
+    }
+    if (bulkStatus === 'confirmed' && eligibleOrders.some(o => o.status === 'pending')) {
+      notes.push('Manually confirming pending orders bypasses automatic payment verification.');
+    }
+    if (eligibleOrders.some(o => shouldRestoreStockOnTransition(o.status, bulkStatus))) {
+      notes.push('Reserved stock will be restored for eligible cancellations/failures.');
+    }
+
+    const baseMessage = `Update ${eligibleOrders.length} eligible order${eligibleOrders.length !== 1 ? 's' : ''} to "${ORDER_STATUS_LABELS[bulkStatus].toUpperCase()}"?`;
+    const fullMessage = notes.length > 0 ? `${baseMessage} ${notes.join(' ')}` : baseMessage;
+
     setConfirmModal({
       isOpen: true,
       title: `Bulk Order Update`,
-      message: `You are about to change the status of ${selectedOrders.size} selected orders to "${bulkStatus.toUpperCase()}". Proceed?`,
-      isDanger: bulkStatus === 'cancelled',
+      message: fullMessage,
+      isDanger: bulkStatus === 'cancelled' || bulkStatus === 'failed',
       action: async () => {
         setIsModalLoading(true);
         setIsBulkUpdating(true);
+        let updatedCount = 0;
+        let failedCount = 0;
+        let warningCount = 0;
+
         try {
-          for (const id of selectedOrders) {
-            await handleOrderStatus(id, bulkStatus);
+          for (const order of eligibleOrders) {
+            const res = await handleOrderStatus(order.id, bulkStatus, undefined, { silent: true });
+            if (res.success) {
+              updatedCount += 1;
+              if (res.warning) warningCount += 1;
+            } else {
+              failedCount += 1;
+            }
           }
+
           setSelectedOrders(new Set());
+
+          const parts: string[] = [];
+          if (updatedCount > 0) {
+            parts.push(`Updated ${updatedCount} order${updatedCount !== 1 ? 's' : ''}`);
+          }
+          if (skippedCount > 0) {
+            parts.push(`skipped ${skippedCount} incompatible`);
+          }
+          if (failedCount > 0) {
+            parts.push(`${failedCount} failed`);
+          }
+          if (warningCount > 0) {
+            parts.push(`${warningCount} with stock-restore warning`);
+          }
+
+          const summary = `${parts.join('; ')}.`;
+          if (failedCount > 0 || warningCount > 0) {
+            toast.error(summary, { duration: 6000 });
+          } else {
+            toast.success(summary);
+          }
         } finally {
           setIsBulkUpdating(false);
           setIsModalLoading(false);
@@ -398,12 +482,14 @@ export default function OrdersTab({
           <div className="flex items-center gap-3">
             <select
               value={bulkStatus}
-              onChange={(e) => setBulkStatus(e.target.value)}
+              onChange={(e) => setBulkStatus(e.target.value as OrderStatus)}
               className="bg-white/10 text-white border border-white/20 rounded-lg py-1.5 px-3 text-xs outline-none"
             >
-              <option value="shipped" className="text-black">Mark Shipped</option>
-              <option value="delivered" className="text-black">Mark Delivered</option>
-              <option value="cancelled" className="text-black">Mark Cancelled</option>
+              {BULK_ORDER_STATUS_OPTIONS.map((statusOption) => (
+                <option key={statusOption} value={statusOption} className="text-black">
+                  Mark {ORDER_STATUS_LABELS[statusOption]}
+                </option>
+              ))}
             </select>
             <button
               onClick={requestBulkAction}
@@ -493,36 +579,40 @@ export default function OrdersTab({
                       <td className="p-4">
                         {updatingOrderId === order.id ? (
                           <Loader2 size={12} className="animate-spin text-[#CA8A04]" />
-                        ) : (
-                          <select
-                            value={order.status}
-                            disabled={order.status === 'failed' || order.status === 'cancelled'}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={e => requestStatusChange(order.id, e.target.value)}
-                            className={`py-1 px-2.5 rounded-lg text-xs font-semibold outline-none ${
-                              order.status === 'failed'
-                                ? 'bg-red-50 border border-red-200 text-red-700 cursor-not-allowed opacity-80'
-                                : order.status === 'cancelled'
-                                ? 'bg-stone-100 border border-stone-200 text-stone-600 cursor-not-allowed opacity-80'
-                                : order.status === 'confirmed'
-                                ? 'bg-emerald-50 border border-emerald-200 text-emerald-700 focus:border-emerald-500'
-                                : order.status === 'shipped'
-                                ? 'bg-blue-50 border border-blue-200 text-blue-700 focus:border-blue-500'
-                                : order.status === 'delivered'
-                                ? 'bg-purple-50 border border-purple-200 text-purple-700 focus:border-purple-500'
-                                : 'bg-amber-50 border border-amber-200 text-amber-700 focus:border-amber-500'
-                            }`}
-                          >
-                            {order.status === 'pending' && <option value="pending" hidden>Pending (Auto)</option>}
-                            {order.status === 'payment_verifying' && <option value="payment_verifying" hidden>Verifying Payment</option>}
-                            {order.status === 'confirmed' && <option value="confirmed" hidden>Confirmed (Auto)</option>}
-                            {order.status === 'failed' && <option value="failed" hidden>Failed (Auto)</option>}
-                            {order.status === 'cancelled' && <option value="cancelled" hidden>Cancelled</option>}
-                            <option value="shipped">Shipped</option>
-                            <option value="delivered">Delivered</option>
-                            <option value="cancelled">Cancelled</option>
-                          </select>
-                        )}
+                        ) : (() => {
+                          const nextOptions = getAvailableOrderTransitions(order.status);
+                          const isTerminal = nextOptions.length === 0;
+                          return (
+                            <select
+                              value={order.status}
+                              disabled={isTerminal}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={e => requestStatusChange(order, e.target.value as OrderStatus)}
+                              className={`py-1 px-2.5 rounded-lg text-xs font-semibold outline-none ${
+                                order.status === 'failed'
+                                  ? 'bg-red-50 border border-red-200 text-red-700 cursor-not-allowed opacity-80'
+                                  : order.status === 'cancelled'
+                                  ? 'bg-stone-100 border border-stone-200 text-stone-600 cursor-not-allowed opacity-80'
+                                  : order.status === 'confirmed'
+                                  ? 'bg-emerald-50 border border-emerald-200 text-emerald-700 focus:border-emerald-500'
+                                  : order.status === 'shipped'
+                                  ? 'bg-blue-50 border border-blue-200 text-blue-700 focus:border-blue-500'
+                                  : order.status === 'delivered'
+                                  ? 'bg-purple-50 border border-purple-200 text-purple-700 cursor-not-allowed opacity-80'
+                                  : 'bg-amber-50 border border-amber-200 text-amber-700 focus:border-amber-500'
+                              }`}
+                            >
+                              <option value={order.status} hidden>
+                                {ORDER_STATUS_LABELS[order.status]}
+                              </option>
+                              {nextOptions.map(statusOption => (
+                                <option key={statusOption} value={statusOption}>
+                                  {ORDER_STATUS_LABELS[statusOption]}
+                                </option>
+                              ))}
+                            </select>
+                          );
+                        })()}
                       </td>
                       <td className="p-4 text-[#8C8885]">{order.date}</td>
                     </tr>

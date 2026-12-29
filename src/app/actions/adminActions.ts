@@ -2,10 +2,17 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { processRestockNotifications } from '@/lib/emailService';
 import { notifyOrderStatusChange, notifyRestockWhatsApp } from '@/lib/whatsapp/service';
+import {
+  ORDER_STATUSES,
+  canTransitionOrderStatus,
+  shouldRestoreStockOnTransition,
+  type OrderStatus,
+} from '@/lib/orderStatus';
 
 // Helper to verify admin role
 async function verifyAdmin(supabase: SupabaseClient) {
@@ -748,52 +755,67 @@ export async function updateSiteSettings(formData: FormData) {
 // ORDERS & OTHER ACTIONS
 // ---------------------------------------------------------------------------
 
-const statusSchema = z.enum(['pending', 'payment_verifying', 'confirmed', 'shipped', 'delivered', 'cancelled', 'failed']);
+const statusSchema = z.enum(ORDER_STATUSES);
+
+type ShippingMeta = {
+  courierName?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+};
+
+type UpdateOrderStatusResult =
+  | {
+      success: true;
+      unchanged?: boolean;
+      failedAt?: string | null;
+      stockRestored?: boolean;
+      warning?: string;
+    }
+  | {
+      success: false;
+      error: string;
+    };
 
 export async function updateOrderStatusAdmin(
   orderId: string,
   status: string,
-  shippingMeta?: {
-    courierName?: string | null;
-    trackingNumber?: string | null;
-    trackingUrl?: string | null;
-  }
-) {
+  shippingMeta?: ShippingMeta
+): Promise<UpdateOrderStatusResult> {
   const supabase = await createClient();
   const authCheck = await verifyAdmin(supabase);
-  if (!authCheck.verified) return { error: authCheck.error };
+  if (!authCheck.verified) {
+    return { success: false, error: authCheck.error || 'Unauthorized. Admin access required.' };
+  }
 
   const idParsed = uuidSchema.safeParse(orderId);
   const statusParsed = statusSchema.safeParse(status);
-  
-  if (!idParsed.success) return { error: 'Invalid Order ID' };
-  if (!statusParsed.success) return { error: 'Invalid Status' };
+
+  if (!idParsed.success) return { success: false, error: 'Invalid Order ID' };
+  if (!statusParsed.success) return { success: false, error: 'Invalid Status' };
 
   try {
-    const { data: order } = await supabase.from('orders').select('status').eq('id', idParsed.data).single();
-    if (!order) return { error: 'Order not found' };
+    const { data: order, error: fetchError } = await supabase
+      .from('orders')
+      .select('status')
+      .eq('id', idParsed.data)
+      .single();
 
-    const currentStatus = order.status;
+    if (fetchError || !order) return { success: false, error: 'Order not found' };
+
+    const currentStatus = order.status as OrderStatus;
     const nextStatus = statusParsed.data;
 
-    // State machine transitions
-    const validTransitions: Record<string, string[]> = {
-      pending: ['confirmed', 'failed', 'cancelled', 'payment_verifying'],
-      payment_verifying: ['confirmed', 'failed', 'cancelled'],
-      confirmed: ['shipped', 'cancelled'],
-      shipped: ['delivered'],
-      delivered: [],
-      cancelled: [],
-      failed: []
-    };
+    if (currentStatus === nextStatus) {
+      return { success: true, unchanged: true };
+    }
 
-    if (currentStatus !== nextStatus && !(validTransitions[currentStatus] || []).includes(nextStatus)) {
-      return { error: `Invalid transition from ${currentStatus} to ${nextStatus}` };
+    if (!canTransitionOrderStatus(currentStatus, nextStatus)) {
+      return { success: false, error: `Invalid transition from ${currentStatus} to ${nextStatus}` };
     }
 
     const nowIso = new Date().toISOString();
     const updatePayload: Record<string, unknown> = {
-      status: statusParsed.data,
+      status: nextStatus,
       updated_at: nowIso,
     };
 
@@ -808,19 +830,61 @@ export async function updateOrderStatusAdmin(
       if (shippingMeta?.trackingUrl !== undefined) {
         const cleanUrl = shippingMeta.trackingUrl?.trim() || null;
         if (cleanUrl && !/^https?:\/\//i.test(cleanUrl)) {
-          return { error: 'Tracking URL must start with http:// or https://' };
+          return { success: false, error: 'Tracking URL must start with http:// or https://' };
         }
         updatePayload.tracking_url = cleanUrl;
       }
     } else if (nextStatus === 'delivered') {
       updatePayload.delivered_at = nowIso;
+    } else if (nextStatus === 'failed') {
+      updatePayload.failed_at = nowIso;
     }
 
-    const { error } = await supabase.from('orders').update(updatePayload).eq('id', idParsed.data);
+    // Condition on previous status so concurrent requests cannot double-restore stock.
+    // Use service-role client after verifyAdmin() so refresh_metrics_trigger can refresh
+    // public.admin_daily_metrics without ownership/permission errors.
+    const adminClient = createAdminClient();
+    const { data: updatedOrder, error } = await adminClient
+      .from('orders')
+      .update(updatePayload)
+      .eq('id', idParsed.data)
+      .eq('status', currentStatus)
+      .select('id, status, failed_at')
+      .maybeSingle();
 
     if (error) {
       console.error('Update order status error:', error);
-      return { error: 'An unexpected error occurred.' };
+      return { success: false, error: 'An unexpected error occurred.' };
+    }
+
+    if (!updatedOrder) {
+      return { success: false, error: 'Order status was already changed. Please refresh and try again.' };
+    }
+
+    let stockRestored = false;
+    let warning: string | undefined;
+
+    if (shouldRestoreStockOnTransition(currentStatus, nextStatus)) {
+      const { data: orderItems, error: itemsError } = await adminClient
+        .from('order_items')
+        .select('product_id, quantity')
+        .eq('order_id', idParsed.data);
+
+      if (itemsError) {
+        console.error('Fetch order items for stock restore error:', itemsError);
+        warning = 'Order status updated, but failed to load items to restore stock.';
+      } else if (orderItems && orderItems.length > 0) {
+        const { error: restoreError } = await adminClient.rpc('atomic_restore_stock', {
+          items: orderItems,
+        });
+
+        if (restoreError) {
+          console.error('Restore stock error:', restoreError);
+          warning = 'Order status updated, but automatic stock restoration failed. Please verify inventory.';
+        } else {
+          stockRestored = true;
+        }
+      }
     }
 
     if (
@@ -841,11 +905,17 @@ export async function updateOrderStatusAdmin(
     revalidatePath('/admin');
     revalidatePath('/admin/orders');
     revalidatePath('/account');
-    return { success: true };
+    revalidatePath('/account/orders');
+    return {
+      success: true,
+      failedAt: updatedOrder.failed_at ?? null,
+      stockRestored,
+      ...(warning ? { warning } : {}),
+    };
   } catch (error) {
     const err = error as Error;
     console.error('Update order status exception:', err);
-    return { error: 'An unexpected error occurred.' };
+    return { success: false, error: 'An unexpected error occurred.' };
   }
 }
 

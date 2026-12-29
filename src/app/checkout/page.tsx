@@ -336,7 +336,7 @@ function CheckoutContent() {
     setFormErrors({});
     setIsProcessing(true);
 
-    if (!window.Razorpay) {
+    if (finalTotal > 0 && !window.Razorpay) {
       setErrorMessage('Payment gateway is loading. Please try again in a few seconds.');
       setIsProcessing(false);
       return;
@@ -383,7 +383,7 @@ function CheckoutContent() {
         cartSessionId,
       });
 
-      if (!res.success || !res.razorpayOrderId) {
+      if (!res.success || (!res.freeOrder && !res.razorpayOrderId)) {
         // Handle out-of-stock items from server response
         if (res.outOfStockItems && res.outOfStockItems.length > 0) {
           const oos = new Set<string>();
@@ -406,6 +406,18 @@ function CheckoutContent() {
 
       setOrderId(res.orderId!);
       setPlacedFinalTotal(finalTotal);
+
+      // Free ₹0 order (e.g., 100% coupon): already confirmed on the server, skip Razorpay modal
+      if (res.freeOrder) {
+        if (isBuyNow) {
+          clearBuyNowItem();
+        } else {
+          clearCart();
+        }
+        setCheckoutStep('success');
+        setIsProcessing(false);
+        return;
+      }
 
       const options: any = {
         key: res.keyId, 

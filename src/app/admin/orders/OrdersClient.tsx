@@ -1,16 +1,18 @@
 'use client';
 
 import React, { useState } from 'react';
+import toast from 'react-hot-toast';
 import OrdersTab from '../tabs/OrdersTab';
 import { updateOrderStatusAdmin } from '@/app/actions/adminActions';
 import { resendOrderWhatsApp } from '@/app/actions/whatsappActions';
+import { ORDER_STATUS_LABELS, type OrderStatus } from '@/lib/orderStatus';
 
 interface AdminOrder {
   id: string;
   customerName: string;
   customerEmail: string;
   amount: number;
-  status: 'pending' | 'payment_verifying' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'failed';
+  status: OrderStatus;
   date: string;
   failedAt?: string | null;
   shippingAddress?: any;
@@ -26,38 +28,80 @@ interface AdminOrder {
   items?: Array<{ name: string; quantity: number; unitPrice: number; image?: string }>;
 }
 
+export interface OrderStatusUpdateResult {
+  success: boolean;
+  error?: string;
+  warning?: string;
+  stockRestored?: boolean;
+}
+
+function formatTimestamp(iso: string): string {
+  return new Date(iso).toLocaleString('en-IN', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export default function OrdersClient({ initialOrders }: { initialOrders: AdminOrder[] }) {
   const [orders, setOrders] = useState<AdminOrder[]>(initialOrders);
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   const handleOrderStatus = async (
     orderId: string,
-    status: any,
-    shippingMeta?: { courierName?: string; trackingNumber?: string; trackingUrl?: string }
-  ) => {
+    status: OrderStatus,
+    shippingMeta?: { courierName?: string; trackingNumber?: string; trackingUrl?: string },
+    options?: { silent?: boolean }
+  ): Promise<OrderStatusUpdateResult> => {
     setUpdatingOrderId(orderId);
     try {
       const res = await updateOrderStatusAdmin(orderId, status, shippingMeta);
-      if (res.error) {
-        alert(`Failed to update order status: ${res.error}`);
-      } else {
-        setOrders(prev =>
-          prev.map(o =>
-            o.id === orderId
-              ? {
-                  ...o,
-                  status,
-                  courierName: shippingMeta?.courierName ?? o.courierName,
-                  trackingNumber: shippingMeta?.trackingNumber ?? o.trackingNumber,
-                  trackingUrl: shippingMeta?.trackingUrl ?? o.trackingUrl,
-                }
-              : o
-          )
-        );
+      if (!res.success) {
+        if (!options?.silent) {
+          toast.error(`Failed to update order status: ${res.error}`);
+        }
+        return { success: false, error: res.error };
       }
+
+      const formattedFailedAt = res.failedAt ? formatTimestamp(res.failedAt) : undefined;
+      setOrders(prev =>
+        prev.map(o =>
+          o.id === orderId
+            ? {
+                ...o,
+                status,
+                courierName: shippingMeta?.courierName ?? o.courierName,
+                trackingNumber: shippingMeta?.trackingNumber ?? o.trackingNumber,
+                trackingUrl: shippingMeta?.trackingUrl ?? o.trackingUrl,
+                ...(formattedFailedAt ? { failedAt: formattedFailedAt } : {}),
+              }
+            : o
+        )
+      );
+
+      if (!options?.silent) {
+        if (res.warning) {
+          toast.error(res.warning, { duration: 6000 });
+        } else {
+          const suffix = res.stockRestored ? ' (stock restored)' : '';
+          toast.success(`Order #${orderId.slice(0, 8)} marked ${ORDER_STATUS_LABELS[status]}${suffix}`);
+        }
+      }
+
+      return {
+        success: true,
+        warning: res.warning,
+        stockRestored: res.stockRestored,
+      };
     } catch (err) {
       console.error('Error updating order status:', err);
-      alert('An error occurred while updating order status.');
+      const message = 'An error occurred while updating order status.';
+      if (!options?.silent) {
+        toast.error(message);
+      }
+      return { success: false, error: message };
     } finally {
       setUpdatingOrderId(null);
     }
@@ -69,7 +113,7 @@ export default function OrdersClient({ initialOrders }: { initialOrders: AdminOr
   ) => {
     const res = await resendOrderWhatsApp(orderId, eventType);
     if (res.error) {
-      alert(`WhatsApp resend failed: ${res.error}`);
+      toast.error(`WhatsApp resend failed: ${res.error}`);
       return;
     }
     setOrders(prev =>
@@ -77,7 +121,7 @@ export default function OrdersClient({ initialOrders }: { initialOrders: AdminOr
         o.id === orderId ? { ...o, whatsappStatus: res.status || 'sent' } : o
       )
     );
-    alert(`WhatsApp notification processed (${res.status}).`);
+    toast.success(`WhatsApp notification processed (${res.status}).`);
   };
 
   return (

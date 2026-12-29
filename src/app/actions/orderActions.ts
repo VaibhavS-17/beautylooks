@@ -49,6 +49,9 @@ export async function createRazorpayOrder(data: {
   cartSessionId?: string | null;
 }) {
   const supabase = await createClient();
+  let stockReserved = false;
+  const itemsForReserve: Array<{ product_id: string; quantity: number }> = [];
+  let adminClient: ReturnType<typeof createAdminClient> | null = null;
 
   try {
     const { data: { user } } = await supabase.auth.getUser();
@@ -79,7 +82,6 @@ export async function createRazorpayOrder(data: {
       .in('id', productIds);
 
     let calculatedTotal = 0;
-    const itemsForReserve = [];
 
     for (const item of parsed.data.items) {
       const product = products?.find(p => p.id === item.productId);
@@ -91,13 +93,21 @@ export async function createRazorpayOrder(data: {
     }
 
     // Atomically reserve stock
-    const adminClient = createAdminClient();
+    adminClient = createAdminClient();
     const { data: reserveData, error: reserveError } = await adminClient.rpc('atomic_reserve_stock', {
       items: itemsForReserve
     });
 
-    if (reserveError || !reserveData?.success) {
-      console.error('Stock Reservation Error:', reserveError || reserveData);
+    if (reserveError) {
+      console.error('Stock Reservation RPC Error:', reserveError);
+      return {
+        success: false,
+        error: 'Unable to reserve stock right now. Please try again later.',
+      };
+    }
+
+    if (!reserveData?.success) {
+      console.error('Stock Reservation Failed:', reserveData);
       
       // Build detailed out-of-stock items list from failed_items or by checking stock
       const outOfStockItems: Array<{ productId: string; name: string; available: number }> = [];
@@ -134,6 +144,8 @@ export async function createRazorpayOrder(data: {
       return { success: false, error: errorMsg, outOfStockItems };
     }
 
+    stockReserved = true;
+
     const shippingCharge = calculatedTotal >= 499 ? 0 : 49;
     const baseFinal = calculatedTotal + shippingCharge;
 
@@ -147,16 +159,18 @@ export async function createRazorpayOrder(data: {
     }
 
     // 4. Apply 2% discount for UPI
-    let finalAmount = baseFinal - couponDiscountAmount;
+    let finalAmount = Math.max(0, baseFinal - couponDiscountAmount);
     let upiDiscount = 0;
     if (parsed.data.paymentMethod === 'upi') {
       upiDiscount = finalAmount * 0.02; // 2% discount
-      finalAmount = finalAmount - upiDiscount;
+      finalAmount = Math.max(0, finalAmount - upiDiscount);
     }
 
     // Price Mismatch Guard
     // Allow a small tolerance for floating point rounding issues (e.g., within 1 INR)
     if (Math.abs(finalAmount - parsed.data.expectedTotal) > 1) {
+      await adminClient.rpc('atomic_restore_stock', { items: itemsForReserve });
+      stockReserved = false;
       return { 
         success: false, 
         error: 'Price mismatch detected. Prices may have been updated. Please refresh your cart.' 
@@ -165,30 +179,45 @@ export async function createRazorpayOrder(data: {
 
     // Razorpay expects amount in paise (multiply by 100)
     const amountInPaise = Math.round(finalAmount * 100);
+    const isFreeOrder = amountInPaise === 0;
 
-    // 5. Create Razorpay Order
-    const rpOrder = await getRazorpayInstance().orders.create({
-      amount: amountInPaise,
-      currency: 'INR',
-      receipt: `receipt_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-    });
-
-    if (!rpOrder || !rpOrder.id) {
+    if (!isFreeOrder && amountInPaise < 100) {
       await adminClient.rpc('atomic_restore_stock', { items: itemsForReserve });
-      return { success: false, error: 'Failed to create payment order with gateway.' };
+      stockReserved = false;
+      return {
+        success: false,
+        error: 'Minimum payable amount for online payment is ₹1. Please adjust your cart or coupon.',
+      };
     }
 
-    // 6. Create order in DB with pending status
-    // Use authenticated user session client when logged in so auth.uid() matches user.id cleanly
-    const dbClient = user?.id ? supabase : createAdminClient();
-    const { data: order, error: orderError } = await dbClient
+    // 5. Create Razorpay Order (skip for 100% discounted ₹0 orders)
+    let razorpayOrderId: string | null = null;
+    if (!isFreeOrder) {
+      const rpOrder = await getRazorpayInstance().orders.create({
+        amount: amountInPaise,
+        currency: 'INR',
+        receipt: `receipt_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      });
+
+      if (!rpOrder || !rpOrder.id) {
+        await adminClient.rpc('atomic_restore_stock', { items: itemsForReserve });
+        stockReserved = false;
+        return { success: false, error: 'Failed to create payment order with gateway.' };
+      }
+      razorpayOrderId = rpOrder.id;
+    }
+
+    // 6. Create order in DB (free ₹0 orders are immediately confirmed)
+    // Use service-role adminClient (user_id is strictly from verified supabase.auth.getUser())
+    // so the AFTER INSERT refresh_metrics_trigger can refresh admin_daily_metrics safely.
+    const { data: order, error: orderError } = await adminClient
       .from('orders')
       .insert({
         user_id: user?.id || null,
-        status: 'pending',
+        status: isFreeOrder ? 'confirmed' : 'pending',
         total_amount: finalAmount,
         shipping_address: parsed.data.shippingAddress,
-        razorpay_order_id: rpOrder.id,
+        razorpay_order_id: razorpayOrderId,
       })
       .select('id')
       .single();
@@ -196,6 +225,7 @@ export async function createRazorpayOrder(data: {
     if (orderError || !order) {
       console.error('Create Order DB Error:', orderError);
       await adminClient.rpc('atomic_restore_stock', { items: itemsForReserve });
+      stockReserved = false;
       return { 
         success: false, 
         error: 'Failed to save order to database.' 
@@ -213,10 +243,12 @@ export async function createRazorpayOrder(data: {
           unit_price: product?.sale_price ?? product?.price ?? 0,
         };
       });
-      const { error: itemsError } = await dbClient.from('order_items').insert(orderItemsToInsert);
+      const { error: itemsError } = await adminClient.from('order_items').insert(orderItemsToInsert);
       if (itemsError) {
         console.error('Insert Order Items Error:', itemsError);
+        await adminClient.from('orders').delete().eq('id', order.id);
         await adminClient.rpc('atomic_restore_stock', { items: itemsForReserve });
+        stockReserved = false;
         return {
           success: false,
           error: 'Failed to save order items.'
@@ -244,18 +276,44 @@ export async function createRazorpayOrder(data: {
       await markCartConverted(parsed.data.cartSessionId, order.id);
     }
 
+    if (isFreeOrder) {
+      await notifyOrderConfirmed(order.id).catch((err) =>
+        console.error('[WhatsApp] Free order confirmation error:', err)
+      );
+      revalidatePath('/', 'layout');
+      return {
+        success: true,
+        freeOrder: true,
+        orderId: order.id,
+        razorpayOrderId: null,
+        amount: 0,
+        discountApplied: parsed.data.paymentMethod === 'upi',
+      };
+    }
+
     return { 
       success: true, 
+      freeOrder: false,
       orderId: order.id, 
-      razorpayOrderId: rpOrder.id, 
+      razorpayOrderId, 
       amount: amountInPaise,
       discountApplied: parsed.data.paymentMethod === 'upi',
       keyId: process.env.RAZORPAY_KEY_ID!.trim()
     };
   } catch (error: unknown) {
     console.error('Create Order Error:', error);
-    // Note: We can't easily restore stock here unless we have itemsForReserve in scope,
-    // but the specific failure points above handle the common cases.
+    if (stockReserved && adminClient && itemsForReserve.length > 0) {
+      try {
+        const { error: restoreError } = await adminClient.rpc('atomic_restore_stock', {
+          items: itemsForReserve,
+        });
+        if (restoreError) {
+          console.error('Failed to restore stock after createRazorpayOrder error:', restoreError);
+        }
+      } catch (restoreErr) {
+        console.error('Failed to restore stock after createRazorpayOrder error:', restoreErr);
+      }
+    }
     const errorMessage = 'An unexpected error occurred. Please try again.';
     return { success: false, error: errorMessage };
   }

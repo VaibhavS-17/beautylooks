@@ -13,12 +13,7 @@ import MobileDrawer from './navbar/MobileDrawer';
 import SearchBar from './navbar/SearchBar';
 
 export default function Navbar({ categories = [] }: { categories?: { id: string, name: string, slug: string }[] }) {
-  const [isScrolled, setIsScrolled] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return window.scrollY > 10;
-    }
-    return false;
-  });
+  const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const pathname = usePathname();
