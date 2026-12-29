@@ -50,9 +50,9 @@ const productSchema = z.object({
   stockQuantity: z.coerce.number().int().min(0).default(0),
   isFeatured: z.boolean().default(false),
   isActive: z.boolean().default(true),
-  imagesInput: z.string().optional(),
-  image: z.string().optional(),
-  faqsInput: z.string().optional(),
+  imagesInput: z.string().nullable().optional(),
+  image: z.string().nullable().optional(),
+  faqsInput: z.string().nullable().optional(),
 });
 
 export async function createProduct(formData: FormData) {
