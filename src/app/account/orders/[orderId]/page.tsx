@@ -11,6 +11,8 @@ import { ScrollToTopOnMount } from '@/components/layout/ScrollToTop';
 import { OrderItem } from '@/lib/types';
 import { getPublicWhatsAppSupportNumber } from '@/lib/whatsapp/config';
 import { buildWaMeUrl } from '@/lib/whatsapp/phone';
+import { OrderTrackingTimeline } from '@/components/account/OrderTrackingTimeline';
+import type { ShipmentEventRecord, ShipmentRecord } from '@/lib/shipping/types';
 
 const ORDER_STEPS = ['Order Placed', 'Confirmed', 'Shipped', 'Delivered'] as const;
 
@@ -127,6 +129,32 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ o
     `Hi, I would like to track my order: ${order.id}`
   );
 
+  // Load Shiprocket shipment & event timeline if migration 023 is applied
+  let initialShipment: ShipmentRecord | null = null;
+  let initialEvents: ShipmentEventRecord[] = [];
+  try {
+    const { data: shipmentData } = await supabase
+      .from('shipments')
+      .select('*')
+      .eq('order_id', order.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (shipmentData) {
+      initialShipment = shipmentData as ShipmentRecord;
+      const { data: eventData } = await supabase
+        .from('shipment_events')
+        .select('id, shipment_id, source, status, provider_status, status_description, location, event_timestamp, created_at')
+        .eq('shipment_id', shipmentData.id)
+        .order('event_timestamp', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false });
+      initialEvents = (eventData || []) as ShipmentEventRecord[];
+    }
+  } catch {
+    // Gracefully fall back to orders table tracking columns before migration 023 is applied
+  }
+
   let addr = (order.shipping_address as any) || {};
   const hasName = Boolean(addr.fullName || addr.full_name || addr.name);
   const hasLine1 = Boolean(addr.line1 || addr.addressLine1 || addr.address_line1);
@@ -217,32 +245,14 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ o
             <div className="glass-card bg-white border border-[#EFECE6] p-6 rounded-2xl shadow-sm">
               <h2 className="text-lg font-display font-semibold text-[#9A7B2F] border-b border-[#EFECE6] pb-4 mb-4">Order Status</h2>
               <OrderStepper status={order.status} />
-              {(order.courier_name || order.tracking_number || order.tracking_url) && (
-                <div className="mt-4 pt-4 border-t border-[#EFECE6] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-sm">
-                  <div className="space-y-0.5">
-                    {order.courier_name && (
-                      <p className="text-[#4E463F]">
-                        <span className="font-semibold">Courier:</span> {order.courier_name}
-                      </p>
-                    )}
-                    {order.tracking_number && (
-                      <p className="text-[#4E463F] font-mono text-xs">
-                        <span className="font-sans font-semibold text-sm">AWB / Tracking #:</span> {order.tracking_number}
-                      </p>
-                    )}
-                  </div>
-                  {order.tracking_url && (
-                    <a
-                      href={order.tracking_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#C9A94E] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#b0923e] transition-colors"
-                    >
-                      Track Shipment
-                    </a>
-                  )}
-                </div>
-              )}
+              <OrderTrackingTimeline
+                orderId={order.id}
+                initialShipment={initialShipment}
+                initialEvents={initialEvents}
+                fallbackCourierName={order.courier_name}
+                fallbackTrackingNumber={order.tracking_number}
+                fallbackTrackingUrl={order.tracking_url}
+              />
             </div>
 
             <div className="glass-card bg-white border border-[#EFECE6] p-6 rounded-2xl shadow-sm">

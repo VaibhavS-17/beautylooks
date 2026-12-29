@@ -1,0 +1,51 @@
+import { NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { trackOrderShipment } from '@/lib/shipping/service';
+
+export async function GET(
+  req: Request,
+  context: { params: Promise<{ orderId: string }> }
+) {
+  try {
+    const { orderId } = await context.params;
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { data: order } = await supabase
+      .from('orders')
+      .select('id, user_id')
+      .eq('id', orderId)
+      .maybeSingle();
+
+    if (!order) {
+      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+    }
+
+    if (order.user_id !== user.id) {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (profile?.role !== 'admin') {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+    }
+
+    const { searchParams } = new URL(req.url);
+    const forceSync = searchParams.get('sync') === '1' || searchParams.get('sync') === 'true';
+
+    const result = await trackOrderShipment(orderId, { forceSync });
+    return NextResponse.json(result, { status: result.success ? 200 : 400 });
+  } catch (err) {
+    console.error('[API] /api/shipping/track error:', err);
+    return NextResponse.json({ error: 'Unable to fetch tracking details.' }, { status: 500 });
+  }
+}

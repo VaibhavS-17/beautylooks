@@ -19,6 +19,7 @@ For how the project is structured and works under the hood:
 - **[docs/architecture.md](./docs/architecture.md)** — System diagram, layers, route groups, Supabase clients, and state/security basics
 - **[docs/flows.md](./docs/flows.md)** — Diagrams for checkout/Razorpay, auth, cart & wishlist sync, admin management, and restock alerts
 - **[docs/database.md](./docs/database.md)** — Simplified ER diagram, table list, RPC functions, RLS summary, and migration notes
+- **[docs/shiprocket-integration.md](./docs/shiprocket-integration.md)** — Shiprocket API integration spec, implemented module map, env vars, and go-live checklist
 
 ---
 
@@ -131,6 +132,12 @@ Configure these in `.env.local` (and in your hosting provider for production):
 | `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | For WA webhook | Server only | Verify token for Meta webhook GET handshake |
 | `WHATSAPP_ADMIN_ALERT_NUMBERS` | Optional | Server only | Comma-separated fallback admin WhatsApp alert numbers |
 | `CRON_SECRET` | For abandoned-cart cron | Server only | Bearer token protecting `/api/cron/abandoned-carts` |
+| `SHIPROCKET_EMAIL` | For live Shiprocket | Server only | Shiprocket API user email |
+| `SHIPROCKET_PASSWORD` | For live Shiprocket | Server only | Shiprocket API user password |
+| `SHIPROCKET_BASE_URL` | Optional | Server only | Shiprocket API base URL (defaults to `https://apiv2.shiprocket.in/v1/external`) |
+| `SHIPROCKET_PICKUP_LOCATION` | For live Shiprocket | Server only | Exact pickup address nickname in Shiprocket (defaults to `Primary`) |
+| `SHIPROCKET_PICKUP_POSTCODE` | For live serviceability | Server only | 6-digit warehouse pickup pincode |
+| `SHIPROCKET_WEBHOOK_SECRET` | For shipping webhook | Server only | Secret matched against `x-api-key` on `/api/webhooks/shipping` |
 
 ---
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import { createClient } from '@/lib/supabase/server';
+import { getShippingSettings } from '@/lib/shipping/config';
 import OrdersClient from './OrdersClient';
 
 export default async function AdminOrdersPage() {
@@ -130,5 +131,13 @@ export default async function AdminOrdersPage() {
     }))
   }));
 
-  return <OrdersClient initialOrders={mappedOrders} />;
+  const shippingSettings = await getShippingSettings();
+
+  return (
+    <OrdersClient
+      initialOrders={mappedOrders}
+      initialSelfFulfilPincodes={shippingSettings.self_fulfil_pincodes}
+      initialSelfFulfilEta={shippingSettings.self_fulfil_eta}
+    />
+  );
 }

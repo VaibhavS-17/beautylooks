@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import OrdersTab from '../tabs/OrdersTab';
+import { SelfDeliveryPincodeManager } from '@/components/admin/SelfDeliveryPincodeManager';
 import { updateOrderStatusAdmin } from '@/app/actions/adminActions';
 import { resendOrderWhatsApp } from '@/app/actions/whatsappActions';
 import { ORDER_STATUS_LABELS, type OrderStatus } from '@/lib/orderStatus';
@@ -45,9 +46,19 @@ function formatTimestamp(iso: string): string {
   });
 }
 
-export default function OrdersClient({ initialOrders }: { initialOrders: AdminOrder[] }) {
+export default function OrdersClient({
+  initialOrders,
+  initialSelfFulfilPincodes = [],
+  initialSelfFulfilEta = '1-2 business days',
+}: {
+  initialOrders: AdminOrder[];
+  initialSelfFulfilPincodes?: string[];
+  initialSelfFulfilEta?: string;
+}) {
   const [orders, setOrders] = useState<AdminOrder[]>(initialOrders);
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [selfFulfilPincodes, setSelfFulfilPincodes] = useState<string[]>(initialSelfFulfilPincodes);
+  const [selfFulfilEta, setSelfFulfilEta] = useState<string>(initialSelfFulfilEta);
 
   const handleOrderStatus = async (
     orderId: string,
@@ -125,12 +136,21 @@ export default function OrdersClient({ initialOrders }: { initialOrders: AdminOr
   };
 
   return (
-    <div suppressHydrationWarning>
+    <div suppressHydrationWarning className="space-y-4">
+      <SelfDeliveryPincodeManager
+        pincodes={selfFulfilPincodes}
+        eta={selfFulfilEta}
+        onUpdated={(nextPincodes, nextEta) => {
+          setSelfFulfilPincodes(nextPincodes);
+          setSelfFulfilEta(nextEta);
+        }}
+      />
       <OrdersTab
         orders={orders}
         updatingOrderId={updatingOrderId}
         handleOrderStatus={handleOrderStatus}
         handleResendWhatsApp={handleResendWhatsApp}
+        selfFulfilPincodes={selfFulfilPincodes}
       />
     </div>
   );

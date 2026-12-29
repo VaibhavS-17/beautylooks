@@ -116,6 +116,17 @@ function CheckoutContent() {
   const [outOfStockIds, setOutOfStockIds] = useState<Set<string>>(new Set());
   const [lowStockIds, setLowStockIds] = useState<Set<string>>(new Set());
 
+  // Shiprocket pincode serviceability & ETA
+  const [serviceability, setServiceability] = useState<{
+    status: 'idle' | 'checking' | 'serviceable' | 'unserviceable' | 'error';
+    pincode?: string;
+    fulfilmentMode?: 'self' | 'shiprocket';
+    etd?: string | null;
+    estimatedDeliveryDays?: string | null;
+    message?: string;
+    isDryRun?: boolean;
+  }>({ status: 'idle' });
+
   // Pricing Logic
   const totalPrice = isBuyNow 
     ? (buyNowItem ? (buyNowItem.product.salePrice ?? buyNowItem.product.price) * buyNowItem.quantity : 0)
@@ -265,6 +276,57 @@ function CheckoutContent() {
     if (formData.pincode.length === 6) {
       fetchPincodeDetails(formData.pincode);
     }
+  }, [formData.pincode]);
+
+  // Shiprocket delivery serviceability check (informational ETA; keeps flat shipping pricing)
+  useEffect(() => {
+    const cleanPincode = formData.pincode.replace(/\D/g, '');
+    if (cleanPincode.length !== 6) {
+      setServiceability({ status: 'idle' });
+      return;
+    }
+
+    let cancelled = false;
+    setServiceability({ status: 'checking', pincode: cleanPincode });
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/shipping/serviceability', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deliveryPostcode: cleanPincode, cod: false }),
+        });
+        const data = await res.json();
+        if (cancelled) return;
+
+        if (data?.success && data?.serviceable) {
+          setServiceability({
+            status: 'serviceable',
+            pincode: cleanPincode,
+            fulfilmentMode: data.fulfilmentMode,
+            etd: data.etd || null,
+            estimatedDeliveryDays: data.estimatedDeliveryDays || null,
+            message: data.message,
+            isDryRun: Boolean(data.isDryRun),
+          });
+        } else if (data?.success && !data?.serviceable) {
+          setServiceability({
+            status: 'unserviceable',
+            pincode: cleanPincode,
+            message: data.message || 'Sorry, delivery is currently unavailable for this pincode.',
+          });
+        } else {
+          setServiceability({ status: 'error', pincode: cleanPincode });
+        }
+      } catch {
+        if (!cancelled) setServiceability({ status: 'error', pincode: cleanPincode });
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [formData.pincode]);
 
   // Address CRUD Handlers
@@ -734,6 +796,37 @@ function CheckoutContent() {
                       <span>Add New Address</span>
                     </button>
                   </div>
+                  {selectedAddressId && serviceability.status === 'checking' && (
+                    <div className="mt-3 flex items-center gap-2 text-xs text-text-muted">
+                      <Loader2 size={13} className="animate-spin text-[#C9A94E]" />
+                      <span>Checking delivery availability for {serviceability.pincode}...</span>
+                    </div>
+                  )}
+                  {selectedAddressId && serviceability.status === 'serviceable' && (
+                    <div className="mt-3 flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                      <CheckCircle2 size={14} className="shrink-0" />
+                      <span>
+                        {serviceability.fulfilmentMode === 'self'
+                          ? 'Direct Mumbai delivery by Beauty Looks'
+                          : (
+                            <>
+                              Deliverable to <strong>{serviceability.pincode}</strong>
+                            </>
+                          )}
+                        {serviceability.etd
+                          ? ` · Est. delivery: ${serviceability.etd}`
+                          : serviceability.estimatedDeliveryDays
+                          ? ` · Est. delivery: ${serviceability.estimatedDeliveryDays} days`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
+                  {selectedAddressId && serviceability.status === 'unserviceable' && (
+                    <div className="mt-3 flex items-center gap-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                      <AlertTriangle size={14} className="shrink-0" />
+                      <span>{serviceability.message}</span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -859,6 +952,31 @@ function CheckoutContent() {
                           </div>
                         )}
                       </div>
+                      {serviceability.status === 'checking' && (
+                        <p className="text-[11px] text-gray-500 mt-1.5 flex items-center gap-1">
+                          <Loader2 size={11} className="animate-spin text-[#C9A94E]" />
+                          Checking delivery availability...
+                        </p>
+                      )}
+                      {serviceability.status === 'serviceable' && (
+                        <p className="text-[11px] text-emerald-700 mt-1.5 flex items-center gap-1">
+                          <CheckCircle2 size={11} />
+                          {serviceability.fulfilmentMode === 'self'
+                            ? 'Direct Mumbai delivery by Beauty Looks'
+                            : 'Deliverable'}
+                          {serviceability.etd
+                            ? ` · Est. ${serviceability.etd}`
+                            : serviceability.estimatedDeliveryDays
+                            ? ` · Est. ${serviceability.estimatedDeliveryDays} days`
+                            : ''}
+                        </p>
+                      )}
+                      {serviceability.status === 'unserviceable' && (
+                        <p className="text-[11px] text-red-600 mt-1.5 flex items-center gap-1">
+                          <AlertTriangle size={11} />
+                          {serviceability.message}
+                        </p>
+                      )}
                     </div>
 
                     {/* City */}

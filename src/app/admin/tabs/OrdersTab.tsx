@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { Search, Loader2, ChevronDown, ChevronUp, MapPin, CreditCard, CheckSquare, Square, Download, Filter, MessageCircle, Truck, X } from 'lucide-react';
 import Image from 'next/image';
 import { formatPrice } from '@/lib/data';
+import { OrderShiprocketPanel } from '@/components/admin/OrderShiprocketPanel';
 import {
   BULK_ORDER_STATUS_OPTIONS,
   ORDER_STATUS_LABELS,
@@ -55,6 +56,7 @@ interface OrdersTabProps {
     orderId: string,
     eventType: 'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'failed'
   ) => Promise<void>;
+  selfFulfilPincodes?: string[];
 }
 
 export default function OrdersTab({
@@ -62,6 +64,7 @@ export default function OrdersTab({
   updatingOrderId,
   handleOrderStatus,
   handleResendWhatsApp,
+  selfFulfilPincodes = [],
 }: OrdersTabProps) {
   const [orderSearch, setOrderSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -688,6 +691,14 @@ export default function OrdersTab({
                                       )}
                                     </div>
                                   )}
+
+                                  <OrderShiprocketPanel
+                                    orderId={order.id}
+                                    orderStatus={order.status}
+                                    deliveryPostcode={order.shippingAddress?.pincode || order.shippingAddress?.zip || null}
+                                    orderAmount={order.amount}
+                                    selfFulfilPincodes={selfFulfilPincodes}
+                                  />
 
                                   {handleResendWhatsApp && (
                                     <div className="border-t border-[#EFECE6] pt-3 space-y-2">
