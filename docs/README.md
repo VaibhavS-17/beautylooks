@@ -10,6 +10,8 @@ Concise onboarding documentation explaining how **Beauty Looks Mumbai** is struc
 | [flows.md](./flows.md) | Simple sequence/flow diagrams for checkout & Razorpay, auth, cart/wishlist sync, admin management, and restock emails |
 | [database.md](./database.md) | Simplified ER diagram, table overview, key RPC functions, RLS summary, and migration notes |
 | [whatsapp-integration-plan.md](./whatsapp-integration-plan.md) | Design spec, Meta Cloud API template registry, schema changes, security rules, and phased plan for WhatsApp integration |
+| [test-cases.md](./test-cases.md) | Priority-tiered (P0/P1/P2) QA test cases covering core e-commerce, payments, webhooks, WhatsApp, alerts, admin, and security/RLS |
+| [delivery-cases.md](./delivery-cases.md) | End-to-end delivery cases covering shipping rules, fulfillment lifecycle, tracking & invoices, WhatsApp delivery webhooks, and returns/refunds |
 
 Start at the root [README.md](../README.md) for local setup, environment variables, and npm scripts.
 
