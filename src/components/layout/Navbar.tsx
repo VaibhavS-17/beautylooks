@@ -70,7 +70,8 @@ export default function Navbar({ categories = [] }: { categories?: { id: string,
 
   const navLinks = [
     { name: 'Shop All', href: '/products' },
-    ...categories.slice(0, 2).map((c: { id: string, name: string, slug: string }) => ({ name: c.name, href: `/products?category=${c.slug}` })),
+    ...categories.slice(0, 2).map((c: { id: string, name: string, slug: string }) => ({ name: c.name, href: `/categories/${c.slug}` })),
+    { name: 'Brands', href: '/brands' },
     { name: 'Blog', href: '/blog' },
     { name: 'Contact', href: '/contact' },
   ];

@@ -5,6 +5,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 const PUBLIC_ROUTES = [
   '/',
   '/products',
+  '/categories',
+  '/brands',
+  '/skin-type',
   '/about',
   '/contact',
   '/faq',
@@ -18,8 +21,18 @@ const PUBLIC_ROUTES = [
   '/checkout',
   '/login',
   '/register',
+  '/forgot-password',
+  '/reset-password',
   '/auth/callback',
   '/api',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/llms.txt',
+  '/feeds',
+  '/opengraph-image',
+  '/twitter-image',
+  '/icon',
+  '/apple-icon',
 ];
 
 // Routes that redirect authenticated users away (login/register)
@@ -34,6 +47,23 @@ function isPublicRoute(pathname: string): boolean {
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+
+  // 0. Permanently redirect legacy single-category query URLs to clean aisle pages
+  if (pathname === '/products') {
+    const categorySlug = request.nextUrl.searchParams.get('category');
+    const search = request.nextUrl.searchParams.get('search');
+    const isUuid =
+      !!categorySlug &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categorySlug);
+    const isValidSlug = !!categorySlug && /^[a-z0-9-]+$/i.test(categorySlug) && !isUuid;
+
+    if (isValidSlug && !search) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/categories/${categorySlug.toLowerCase()}`;
+      url.searchParams.delete('category');
+      return NextResponse.redirect(url, 308);
+    }
+  }
 
   // 1. Determine if route needs auth
   const isPublic = isPublicRoute(pathname);
@@ -108,6 +138,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|images/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|images/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2|xml|txt|json|webmanifest)$).*)',
   ],
 };

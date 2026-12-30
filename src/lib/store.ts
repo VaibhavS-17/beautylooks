@@ -26,6 +26,7 @@ interface CartState {
 }
 
 import { syncCartWithDB, updateCartInDB } from '@/app/actions/cartActions';
+import { trackAddToCart } from './analytics';
 
 export const useCartStore = create<CartState>()(
   persist(
@@ -172,6 +173,14 @@ export const useCartStore = create<CartState>()(
             return newState;
           }
           showAddedToast();
+          trackAddToCart({
+            item_id: product.sku || product.slug || product.id,
+            item_name: product.name,
+            item_brand: product.brand,
+            item_category: product.category,
+            price: product.salePrice ?? product.price,
+            quantity,
+          });
           const newState = { items: [...state.items, { product, quantity, isSubscription }] };
           updateCartInDB(newState.items).catch(console.error);
           return newState;

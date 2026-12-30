@@ -1,7 +1,15 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import AccountSidebar from './AccountSidebar';
+import { NO_INDEX_METADATA } from '@/lib/seo';
+
+export const metadata: Metadata = {
+  title: 'My Account',
+  description: 'Manage your orders, addresses, and profile.',
+  ...NO_INDEX_METADATA,
+};
 
 export default async function AccountLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();

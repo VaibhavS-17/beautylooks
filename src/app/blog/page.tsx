@@ -1,11 +1,19 @@
 import { createPublicClient } from '@/lib/supabase/public';
 import BlogClient from './BlogClient';
 import { Metadata } from 'next';
+import { JsonLd } from '@/components/shared/JsonLd';
+import {
+  buildPageMetadata,
+  buildBreadcrumbJsonLd,
+  buildCollectionPageJsonLd,
+} from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: "Blog | Beauty Looks Mumbai",
-  description: "Read the latest beauty tips and news from Beauty Looks Mumbai.",
-};
+export const metadata: Metadata = buildPageMetadata({
+  title: 'Beauty & Skincare Guides Blog',
+  description:
+    'Expert skincare routines, facial kit guides, ingredient tips, and beauty advice tailored for Indian skin and Mumbai weather.',
+  path: '/blog',
+});
 
 export const revalidate = 3600;
 
@@ -35,5 +43,23 @@ export default async function BlogPage() {
     })
   }));
 
-  return <BlogClient blogPosts={mappedBlogPosts} />;
+  return (
+    <>
+      <JsonLd
+        data={buildCollectionPageJsonLd({
+          name: 'Beauty & Skincare Guides',
+          description:
+            'Expert skincare routines, facial kit guides, and beauty tips for Indian skin.',
+          path: '/blog',
+        })}
+      />
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: 'Home', path: '/' },
+          { name: 'Blog', path: '/blog' },
+        ])}
+      />
+      <BlogClient blogPosts={mappedBlogPosts} />
+    </>
+  );
 }

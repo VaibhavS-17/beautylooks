@@ -1,11 +1,14 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import AdminSidebar from './AdminSidebar';
+import { NO_INDEX_METADATA } from '@/lib/seo';
 
-export const metadata = {
-  title: 'Admin Management Console | Beauty Looks Mumbai',
-  description: 'Store management console for Beauty Looks Mumbai.'
+export const metadata: Metadata = {
+  title: 'Admin Management Console',
+  description: 'Store management console for Beauty Looks Mumbai.',
+  ...NO_INDEX_METADATA,
 };
 
 export default async function AdminLayout({

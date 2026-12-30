@@ -26,6 +26,14 @@ export default async function AdminProductsPage() {
       brand_id,
       category_id,
       faqs,
+      meta_title,
+      meta_description,
+      sku,
+      gtin,
+      image_alts,
+      ingredients,
+      how_to_use,
+      benefits,
       brands (name),
       categories (name)
     `)
@@ -53,6 +61,14 @@ export default async function AdminProductsPage() {
     brand: p.brands?.name || 'No Brand',
     category: p.categories?.name || 'No Category',
     faqs: Array.isArray(p.faqs) ? p.faqs : [],
+    metaTitle: p.meta_title || null,
+    metaDescription: p.meta_description || null,
+    sku: p.sku || null,
+    gtin: p.gtin || null,
+    imageAlts: Array.isArray(p.image_alts) ? p.image_alts : [],
+    ingredients: p.ingredients || null,
+    howToUse: p.how_to_use || null,
+    benefits: p.benefits || null,
   }));
 
   // Fetch categories

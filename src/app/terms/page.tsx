@@ -1,9 +1,12 @@
 import { Metadata } from 'next';
+import { buildPageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Terms of Service | Beauty Looks Mumbai',
-  description: 'Our terms and conditions of service.',
-};
+export const metadata: Metadata = buildPageMetadata({
+  title: 'Terms of Service',
+  description:
+    'Terms and conditions governing orders, accounts, and use of Beauty Looks Mumbai.',
+  path: '/terms',
+});
 
 export default function TermsOfServicePage() {
   return (

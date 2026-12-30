@@ -29,7 +29,11 @@ export default async function AdminBlogsPage() {
     content: b.content,
     cover_image: b.cover_image,
     is_published: b.is_published,
-    published_at: b.published_at
+    published_at: b.published_at,
+    meta_title: b.meta_title || null,
+    meta_description: b.meta_description || null,
+    primary_keyword: b.primary_keyword || null,
+    related_category_slug: b.related_category_slug || null,
   }));
 
   return <BlogsClient initialBlogs={mappedBlogs} />;

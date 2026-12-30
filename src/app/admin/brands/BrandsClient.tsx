@@ -10,6 +10,9 @@ interface BrandItem {
   name: string;
   slug: string;
   logo_url: string | null;
+  description?: string | null;
+  meta_title?: string | null;
+  meta_description?: string | null;
 }
 
 export default function BrandsClient({ initialBrands }: { initialBrands: BrandItem[] }) {

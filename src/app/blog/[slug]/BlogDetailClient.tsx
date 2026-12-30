@@ -2,14 +2,25 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Clock, Calendar, User, ChevronRight } from 'lucide-react';
+import Image from 'next/image';
+import { ArrowLeft, Clock, Calendar, User } from 'lucide-react';
+import { Breadcrumbs } from '@/components/shared/Breadcrumbs';
+import { formatPrice } from '@/lib/data';
+import type { CatalogCardProduct } from '@/lib/catalog';
 
 interface BlogDetailClientProps {
   post: any;
   relatedPosts: any[];
+  relatedProducts?: CatalogCardProduct[];
 }
 
-export default function BlogDetailClient({ post, relatedPosts }: BlogDetailClientProps) {
+const FALLBACK_PRODUCT_IMAGE = '/images/products/facial-kit-1.png';
+
+export default function BlogDetailClient({
+  post,
+  relatedPosts,
+  relatedProducts = [],
+}: BlogDetailClientProps) {
   if (!post) {
     return (
       <div className="w-full min-h-screen bg-[#FCFBF9] flex flex-col items-center justify-center text-center px-4 py-20">
@@ -29,13 +40,14 @@ export default function BlogDetailClient({ post, relatedPosts }: BlogDetailClien
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Breadcrumbs */}
-        <nav className="flex items-center space-x-2 text-xs text-[#8A8177] mb-8 overflow-x-auto whitespace-nowrap pb-2">
-          <Link href="/" className="hover:text-[#9A7B2F] transition-colors">Home</Link>
-          <ChevronRight size={10} />
-          <Link href="/blog" className="hover:text-[#9A7B2F] transition-colors">Blog</Link>
-          <ChevronRight size={10} />
-          <span className="text-[#1A1A1A] font-medium truncate">{post.title}</span>
-        </nav>
+        <Breadcrumbs
+          className="mb-8"
+          items={[
+            { name: 'Home', path: '/' },
+            { name: 'Blog', path: '/blog' },
+            { name: post.title, path: `/blog/${post.slug}` },
+          ]}
+        />
 
         {/* Action Bar */}
         <div className="mb-8">
@@ -71,12 +83,25 @@ export default function BlogDetailClient({ post, relatedPosts }: BlogDetailClien
           </div>
         </div>
 
-        {/* Visual Header / Cover Image Placeholder */}
+        {/* Cover Image */}
         <div className="relative h-64 sm:h-96 w-full rounded-2xl overflow-hidden bg-neutral-900 border border-[#EFECE6] mb-10 shadow-sm">
-          <div className="absolute inset-0 bg-gradient-to-tr from-[#722F37] to-[#C9A94E] opacity-30" />
-          <div className="absolute inset-0 flex items-center justify-center text-4xl md:text-4xl md:text-6xl font-bold font-display text-white/5 select-none uppercase tracking-widest">
-            skincare
-          </div>
+          {post.coverImage ? (
+            <Image
+              src={post.coverImage}
+              alt={post.title}
+              fill
+              sizes="(max-width: 896px) 100vw, 896px"
+              className="object-cover"
+              priority
+            />
+          ) : (
+            <>
+              <div className="absolute inset-0 bg-gradient-to-tr from-[#722F37] to-[#C9A94E] opacity-30" />
+              <div className="absolute inset-0 flex items-center justify-center text-4xl md:text-6xl font-bold font-display text-white/5 select-none uppercase tracking-widest">
+                skincare
+              </div>
+            </>
+          )}
         </div>
 
         {/* Article Content */}
@@ -103,6 +128,74 @@ export default function BlogDetailClient({ post, relatedPosts }: BlogDetailClien
             For best results, always perform a patch test when trying new formulations, stay consistent with your daily morning and night routines, and never skip SPF protection during the day.
           </p>
         </article>
+
+        {/* Auto-linked Related Products */}
+        {relatedProducts.length > 0 && (
+          <section className="space-y-6 text-left my-14 pt-10 border-t border-[#EFECE6]">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#9A7B2F] block mb-1">
+                  Shop This Guide
+                </span>
+                <h2 className="font-display text-2xl font-semibold text-[#1A1A1A]">
+                  Recommended Products
+                </h2>
+              </div>
+              <Link
+                href="/products"
+                className="text-xs font-semibold uppercase tracking-widest text-[#9A7B2F] hover:underline"
+              >
+                View All Products
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              {relatedProducts.map((product) => {
+                const hasSale =
+                  typeof product.salePrice === 'number' &&
+                  product.salePrice > 0 &&
+                  product.salePrice < product.price;
+                const effectivePrice = hasSale ? product.salePrice! : product.price;
+
+                return (
+                  <Link
+                    key={product.id}
+                    href={`/products/${product.slug}`}
+                    className="group bg-white rounded-2xl border border-[#EFECE6] overflow-hidden hover:border-[#C9A94E] hover:shadow-md transition-all flex flex-col"
+                  >
+                    <div className="relative aspect-[3/4] bg-[#F7F4EF] overflow-hidden">
+                      <Image
+                        src={product.images?.[0] || FALLBACK_PRODUCT_IMAGE}
+                        alt={`${product.name} — ${product.brand}`}
+                        fill
+                        sizes="(max-width: 640px) 50vw, 220px"
+                        className="object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    </div>
+                    <div className="p-3 flex flex-col flex-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#9A7B2F] truncate">
+                        {product.brand}
+                      </span>
+                      <h3 className="text-xs sm:text-sm font-medium text-[#1A1A1A] line-clamp-2 mt-0.5 group-hover:text-[#9A7B2F] transition-colors">
+                        {product.name}
+                      </h3>
+                      <div className="mt-auto pt-2 flex items-baseline gap-1.5">
+                        <span className="text-sm font-bold text-[#1A1A1A]">
+                          {formatPrice(effectivePrice)}
+                        </span>
+                        {hasSale && (
+                          <span className="text-[11px] text-[#8A8177] line-through">
+                            {formatPrice(product.price)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Divider */}
         <div className="border-t border-[#EFECE6] my-16" />

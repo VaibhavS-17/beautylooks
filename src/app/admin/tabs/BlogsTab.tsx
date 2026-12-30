@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import { Search, Plus, Image as ImageIcon, Edit, Trash2, Loader2, X, Download } from 'lucide-react';
 import ImageUploader from '@/components/admin/ImageUploader';
+import SeoEditorCard from '@/components/admin/SeoEditorCard';
 import AdminConfirmationModal from '../components/AdminConfirmationModal';
 import { exportToCsv } from '../utils/exportToCsv';
 
@@ -16,6 +17,10 @@ interface BlogItem {
   cover_image: string | null;
   is_published: boolean;
   published_at: string | null;
+  meta_title?: string | null;
+  meta_description?: string | null;
+  primary_keyword?: string | null;
+  related_category_slug?: string | null;
 }
 
 interface BlogsTabProps {
@@ -163,7 +168,7 @@ export default function BlogsTab({
                     </div>
                     <div>
                       <span className="font-semibold block truncate" title={blog.title}>{blog.title}</span>
-                      <span className="text-[10px] text-[#8C8885] block truncate max-w-[150px]">Link: /{blog.title.toLowerCase().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-')}</span>
+                      <span className="text-[10px] text-[#8C8885] block truncate max-w-[180px]">/blog/{blog.slug}</span>
                     </div>
                   </td>
                   <td className="p-4 max-w-xs truncate text-[#8C8885]">{blog.excerpt || 'No description tagline.'}</td>
@@ -237,6 +242,36 @@ export default function BlogsTab({
                 />
                 <input type="hidden" name="coverImage" value={uploadedBlogImg} />
               </div>
+              <SeoEditorCard
+                fallbackTitle="Skincare Guide"
+                fallbackDescription="Expert skincare routine tips for Indian skin and Mumbai weather."
+                urlPath="/blog/new-guide"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="flex flex-col">
+                    <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                      Target Keyword (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      name="primaryKeyword"
+                      placeholder="e.g. best facial kit oily skin"
+                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                    />
+                  </div>
+                  <div className="flex flex-col">
+                    <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                      Related Category Slug (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      name="relatedCategorySlug"
+                      placeholder="e.g. facial-kits"
+                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                    />
+                  </div>
+                </div>
+              </SeoEditorCard>
               <div className="flex items-center space-x-2 pt-2">
                 <input type="checkbox" name="isPublished" value="true" id="isPublishedAdd" className="rounded border-border text-[#CA8A04] focus:ring-[#CA8A04]" />
                 <label htmlFor="isPublishedAdd" className="text-xs text-[#5C554D] cursor-pointer select-none">Publish Immediately</label>
@@ -288,6 +323,41 @@ export default function BlogsTab({
                 />
                 <input type="hidden" name="coverImage" value={uploadedBlogImg} />
               </div>
+              <SeoEditorCard
+                key={editBlogItem.id}
+                initialMetaTitle={editBlogItem.meta_title}
+                initialMetaDescription={editBlogItem.meta_description}
+                fallbackTitle={editBlogItem.title}
+                fallbackDescription={editBlogItem.excerpt || editBlogItem.title}
+                urlPath={`/blog/${editBlogItem.slug}`}
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="flex flex-col">
+                    <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                      Target Keyword (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      name="primaryKeyword"
+                      defaultValue={editBlogItem.primary_keyword || ''}
+                      placeholder="e.g. best facial kit oily skin"
+                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                    />
+                  </div>
+                  <div className="flex flex-col">
+                    <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                      Related Category Slug (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      name="relatedCategorySlug"
+                      defaultValue={editBlogItem.related_category_slug || ''}
+                      placeholder="e.g. facial-kits"
+                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                    />
+                  </div>
+                </div>
+              </SeoEditorCard>
               <div className="flex items-center space-x-2 pt-2">
                 <input type="checkbox" name="isPublished" value="true" id="isPublishedEdit" defaultChecked={editBlogItem.is_published} className="rounded border-border text-[#CA8A04] focus:ring-[#CA8A04]" />
                 <label htmlFor="isPublishedEdit" className="text-xs text-[#5C554D] cursor-pointer select-none">Published</label>

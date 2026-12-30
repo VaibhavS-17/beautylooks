@@ -36,8 +36,11 @@ export default function Footer({ categories = [] }: { categories?: { id: string,
             <h4 className="font-semibold text-primary uppercase tracking-widest text-xs mb-6">Shop</h4>
             <ul className="space-y-4">
               <li><Link href="/products" className="text-primary/70 hover:text-accent text-sm transition-colors">All Products</Link></li>
+              <li><Link href="/categories" className="text-primary/70 hover:text-accent text-sm transition-colors">Categories</Link></li>
+              <li><Link href="/brands" className="text-primary/70 hover:text-accent text-sm transition-colors">Brands</Link></li>
+              <li><Link href="/skin-type" className="text-primary/70 hover:text-accent text-sm transition-colors">Shop by Skin Type</Link></li>
               {categories.slice(0, 3).map((c: { id: string, name: string, slug: string }) => (
-                <li key={c.id}><Link href={`/products?category=${c.slug}`} className="text-primary/70 hover:text-accent text-sm transition-colors">{c.name}</Link></li>
+                <li key={c.id}><Link href={`/categories/${c.slug}`} className="text-primary/70 hover:text-accent text-sm transition-colors">{c.name}</Link></li>
               ))}
             </ul>
           </div>

@@ -21,7 +21,10 @@ export default async function AdminCategoriesPage() {
     name: c.name,
     slug: c.slug,
     description: c.description,
-    image_url: c.image_url
+    image_url: c.image_url,
+    seo_intro: c.seo_intro || null,
+    meta_title: c.meta_title || null,
+    meta_description: c.meta_description || null,
   }));
 
   return <CategoriesClient initialCategories={mappedCategories} />;

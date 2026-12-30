@@ -648,7 +648,7 @@ SHIPROCKET_EMAIL=your_api_user_email
 SHIPROCKET_PASSWORD=your_api_user_password
 SHIPROCKET_BASE_URL=https://apiv2.shiprocket.in/v1/external
 SHIPROCKET_PICKUP_LOCATION=Primary
-SHIPROCKET_PICKUP_POSTCODE=400082
+SHIPROCKET_PICKUP_POSTCODE=400080
 SHIPROCKET_WEBHOOK_SECRET=your_random_webhook_secret
 ```
 
@@ -663,7 +663,7 @@ Follow these steps in order to switch from dry-run/preview mode to live Shiprock
   - `SHIPROCKET_PASSWORD` — Shiprocket API user password
   - `SHIPROCKET_BASE_URL` — `https://apiv2.shiprocket.in/v1/external`
   - `SHIPROCKET_PICKUP_LOCATION` — exact pickup address nickname configured in Shiprocket (e.g. `Primary`)
-  - `SHIPROCKET_PICKUP_POSTCODE` — 6-digit Mumbai warehouse pickup pincode (e.g. `400082`)
+  - `SHIPROCKET_PICKUP_POSTCODE` — 6-digit Mumbai warehouse pickup pincode (e.g. `400080`)
   - `SHIPROCKET_WEBHOOK_SECRET` — strong random secret string used to validate incoming webhooks
 - [ ] **4. Verify Shiprocket API user & PII access:** Test `/auth/login` and buyer-detail retrieval from both localhost and Vercel, and confirm the API user's Buyer Details Access permission and Allowed IPs behaviour with Shiprocket.
 - [ ] **5. Configure Shiprocket webhook:** In Shiprocket Dashboard → **Settings → API → Webhooks**, set:

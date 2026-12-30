@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import { Plus, Award, Edit, Trash2, Loader2, X, Download } from 'lucide-react';
 import ImageUploader from '@/components/admin/ImageUploader';
+import SeoEditorCard from '@/components/admin/SeoEditorCard';
 import AdminConfirmationModal from '../components/AdminConfirmationModal';
 import { exportToCsv } from '../utils/exportToCsv';
 
@@ -12,6 +13,9 @@ interface BrandItem {
   name: string;
   slug: string;
   logo_url: string | null;
+  description?: string | null;
+  meta_title?: string | null;
+  meta_description?: string | null;
 }
 
 interface BrandsTabProps {
@@ -123,7 +127,7 @@ export default function BrandsTab({
             </div>
             <div>
               <h4 className="font-display font-semibold text-sm">{b.name}</h4>
-              <span className="text-[9px] uppercase tracking-wider text-[#8A8177] block mt-0.5">/{b.slug}</span>
+              <span className="text-[9px] uppercase tracking-wider text-[#8A8177] block mt-0.5">/brands/{b.slug}</span>
             </div>
             <div className="flex space-x-2 pt-2 border-t border-[#FBF9F6] w-full justify-center">
               <button
@@ -175,6 +179,23 @@ export default function BrandsTab({
                 />
                 <input type="hidden" name="logoUrl" value={uploadedBrandLogo} />
               </div>
+              <SeoEditorCard
+                fallbackTitle="Buy Brand Products Online in India"
+                fallbackDescription="Shop 100% authentic beauty and skincare products delivered across Mumbai and India."
+                urlPath="/brands/new-brand"
+              >
+                <div className="flex flex-col">
+                  <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                    Brand Description (Optional)
+                  </label>
+                  <textarea
+                    name="description"
+                    rows={2}
+                    placeholder="Short brand overview shown on /brands/[slug]..."
+                    className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                  />
+                </div>
+              </SeoEditorCard>
               <div className="flex justify-end space-x-3 pt-4 border-t border-[#EFECE6]">
                 <button type="button" onClick={() => setIsAddBrandOpen(false)} className="px-4 py-2 border border-[#EFECE6] rounded-xl text-xs font-semibold">Cancel</button>
                 <button type="submit" disabled={loading} className="bg-[#CA8A04] hover:bg-[#1C1917] text-white px-6 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all">
@@ -215,6 +236,30 @@ export default function BrandsTab({
                 />
                 <input type="hidden" name="logoUrl" value={uploadedBrandLogo} />
               </div>
+              <SeoEditorCard
+                key={editBrandItem.id}
+                initialMetaTitle={editBrandItem.meta_title}
+                initialMetaDescription={editBrandItem.meta_description}
+                fallbackTitle={`Buy ${editBrandItem.name} Products Online in India`}
+                fallbackDescription={
+                  editBrandItem.description ||
+                  `Shop 100% genuine ${editBrandItem.name} skincare & cosmetics at Beauty Looks Mumbai.`
+                }
+                urlPath={`/brands/${editBrandItem.slug}`}
+              >
+                <div className="flex flex-col">
+                  <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                    Brand Description (Optional)
+                  </label>
+                  <textarea
+                    name="description"
+                    defaultValue={editBrandItem.description || ''}
+                    rows={2}
+                    placeholder="Short brand overview shown on the brand page..."
+                    className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                  />
+                </div>
+              </SeoEditorCard>
               <div className="flex justify-end space-x-3 pt-4 border-t border-[#EFECE6]">
                 <button type="button" onClick={() => setEditBrandItem(null)} className="px-4 py-2 border border-[#EFECE6] rounded-xl text-xs font-semibold">Cancel</button>
                 <button type="submit" disabled={loading} className="bg-[#CA8A04] hover:bg-[#1C1917] text-white px-6 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all">

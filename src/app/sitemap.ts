@@ -1,72 +1,113 @@
-import { MetadataRoute } from 'next';
-import { createAdminClient } from '@/lib/supabase/admin';
+import type { MetadataRoute } from 'next';
+import { createPublicClient } from '@/lib/supabase/public';
+import { SITE_URL } from '@/lib/seo';
+import { SKIN_TYPES } from '@/lib/skin-types';
+
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://beautylooksmumbai.com';
+  const now = new Date();
 
-  const staticRoutes = [
-    '',
-    '/about',
-    '/contact',
-    '/products',
-    '/blog',
-    '/faq',
-    '/shipping',
-    '/returns',
-    '/terms',
-    '/privacy',
-  ].map((route) => ({
-    url: `${baseUrl}${route}`,
-    lastModified: new Date().toISOString(),
-    changeFrequency: 'weekly' as const,
-    priority: route === '' ? 1.0 : 0.6,
+  const staticRoutes: MetadataRoute.Sitemap = (
+    [
+      { path: '', priority: 1.0, changeFrequency: 'daily' },
+      { path: '/products', priority: 0.9, changeFrequency: 'daily' },
+      { path: '/categories', priority: 0.9, changeFrequency: 'weekly' },
+      { path: '/brands', priority: 0.8, changeFrequency: 'weekly' },
+      { path: '/skin-type', priority: 0.8, changeFrequency: 'monthly' },
+      { path: '/blog', priority: 0.8, changeFrequency: 'weekly' },
+      { path: '/about', priority: 0.6, changeFrequency: 'monthly' },
+      { path: '/contact', priority: 0.6, changeFrequency: 'monthly' },
+      { path: '/faq', priority: 0.7, changeFrequency: 'monthly' },
+      { path: '/shipping', priority: 0.5, changeFrequency: 'monthly' },
+      { path: '/returns', priority: 0.5, changeFrequency: 'monthly' },
+      { path: '/terms', priority: 0.3, changeFrequency: 'yearly' },
+      { path: '/privacy', priority: 0.3, changeFrequency: 'yearly' },
+    ] as const
+  ).map(({ path, priority, changeFrequency }) => ({
+    url: `${SITE_URL}${path}`,
+    lastModified: now,
+    changeFrequency,
+    priority,
   }));
 
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    console.warn("Supabase credentials missing, returning static routes for sitemap.");
-    return staticRoutes;
+  const skinTypeUrls: MetadataRoute.Sitemap = SKIN_TYPES.map((skin) => ({
+    url: `${SITE_URL}/skin-type/${skin.slug}`,
+    lastModified: now,
+    changeFrequency: 'weekly',
+    priority: 0.8,
+  }));
+
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    return [...staticRoutes, ...skinTypeUrls];
   }
 
-  const supabase = createAdminClient();
+  try {
+    const supabase = createPublicClient();
 
-  // Fetch active products
-  const { data: products } = await supabase
-    .from('products')
-    .select('slug, updated_at')
-    .eq('is_active', true);
+    const [
+      { data: products },
+      { data: blogs },
+      { data: categories },
+      { data: brands },
+    ] = await Promise.all([
+      supabase
+        .from('products')
+        .select('slug, updated_at')
+        .eq('is_active', true),
+      supabase
+        .from('blog_posts')
+        .select('slug, updated_at, published_at')
+        .eq('is_published', true),
+      supabase
+        .from('categories')
+        .select('slug'),
+      supabase
+        .from('brands')
+        .select('slug'),
+    ]);
 
-  const productUrls = (products || []).map((product) => ({
-    url: `${baseUrl}/products/${product.slug}`,
-    lastModified: product.updated_at || new Date().toISOString(),
-    changeFrequency: 'weekly' as const,
-    priority: 0.8,
-  }));
+    const categoryUrls: MetadataRoute.Sitemap = (categories || []).map((category) => ({
+      url: `${SITE_URL}/categories/${category.slug}`,
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.85,
+    }));
 
-  // Fetch active blogs
-  const { data: blogs } = await supabase
-    .from('blog_posts')
-    .select('slug, updated_at')
-    .eq('is_published', true);
+    const brandUrls: MetadataRoute.Sitemap = (brands || []).map((brand) => ({
+      url: `${SITE_URL}/brands/${brand.slug}`,
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.8,
+    }));
 
-  const blogUrls = (blogs || []).map((blog) => ({
-    url: `${baseUrl}/blog/${blog.slug}`,
-    lastModified: blog.updated_at || new Date().toISOString(),
-    changeFrequency: 'weekly' as const,
-    priority: 0.7,
-  }));
+    const productUrls: MetadataRoute.Sitemap = (products || []).map((product) => ({
+      url: `${SITE_URL}/products/${product.slug}`,
+      lastModified: product.updated_at ? new Date(product.updated_at) : now,
+      changeFrequency: 'weekly',
+      priority: 0.8,
+    }));
 
-  // Fetch categories
-  const { data: categories } = await supabase
-    .from('categories')
-    .select('slug');
+    const blogUrls: MetadataRoute.Sitemap = (blogs || []).map((blog) => ({
+      url: `${SITE_URL}/blog/${blog.slug}`,
+      lastModified: blog.updated_at
+        ? new Date(blog.updated_at)
+        : blog.published_at
+          ? new Date(blog.published_at)
+          : now,
+      changeFrequency: 'weekly',
+      priority: 0.7,
+    }));
 
-  const categoryUrls = (categories || []).map((category) => ({
-    url: `${baseUrl}/products?category=${category.slug}`,
-    lastModified: new Date().toISOString(),
-    changeFrequency: 'weekly' as const,
-    priority: 0.8,
-  }));
-
-
-  return [...staticRoutes, ...categoryUrls, ...productUrls, ...blogUrls];
+    return [
+      ...staticRoutes,
+      ...categoryUrls,
+      ...brandUrls,
+      ...skinTypeUrls,
+      ...productUrls,
+      ...blogUrls,
+    ];
+  } catch {
+    return [...staticRoutes, ...skinTypeUrls];
+  }
 }

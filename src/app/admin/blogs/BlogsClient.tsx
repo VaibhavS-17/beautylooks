@@ -14,6 +14,10 @@ interface BlogItem {
   cover_image: string | null;
   is_published: boolean;
   published_at: string | null;
+  meta_title?: string | null;
+  meta_description?: string | null;
+  primary_keyword?: string | null;
+  related_category_slug?: string | null;
 }
 
 export default function BlogsClient({ initialBlogs }: { initialBlogs: BlogItem[] }) {

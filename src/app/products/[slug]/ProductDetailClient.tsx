@@ -3,11 +3,13 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import NotifyMeModal from '@/components/layout/NotifyMeModal';
 import { formatPrice, getDiscountPercent } from '@/lib/data';
 import { Product, Review } from '@/lib/types';
 import { StarRating } from '@/components/product/StarRating';
+import { Breadcrumbs } from '@/components/shared/Breadcrumbs';
+import { trackViewItem } from '@/lib/analytics';
 import { ProductReviews } from '@/components/product/ProductReviews';
 import { ProductGallery } from '@/components/product/ProductGallery';
 import { RelatedProducts } from '@/components/product/RelatedProducts';
@@ -55,7 +57,16 @@ export default function ProductDetailClient({
       }
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     }
-  }, [product?.slug]);
+    if (product?.id) {
+      trackViewItem({
+        item_id: product.sku || product.slug,
+        item_name: product.name,
+        item_brand: product.brand,
+        item_category: product.category,
+        price: product.salePrice ?? product.price,
+      });
+    }
+  }, [product?.id, product?.slug, product?.sku, product?.name, product?.brand, product?.category, product?.salePrice, product?.price]);
 
   const handleShare = async () => {
     const url = window.location.href;
@@ -100,18 +111,23 @@ export default function ProductDetailClient({
       {/* Breadcrumbs */}
       <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-5 border-b border-border/40">
         {/* Desktop Breadcrumbs */}
-        <nav className="hidden sm:flex items-center text-[10px] font-semibold tracking-widest uppercase text-text-muted">
-          <Link href="/" className="hover:text-accent transition-colors">Home</Link>
-          <ChevronRight size={12} className="mx-2 text-border" />
-          <Link href="/products" className="hover:text-accent transition-colors">Collection</Link>
-          <ChevronRight size={12} className="mx-2 text-border" />
-          <Link href={`/products?category=${product.categoryId}`} className="hover:text-accent transition-colors">{product.category}</Link>
-          <ChevronRight size={12} className="mx-2 text-border" />
-          <span className="text-text-main font-bold truncate max-w-md">{product.name}</span>
-        </nav>
+        <Breadcrumbs
+          className="hidden sm:flex"
+          items={[
+            { name: 'Home', path: '/' },
+            { name: 'Categories', path: '/categories' },
+            ...(product.categorySlug
+              ? [{ name: product.category, path: `/categories/${product.categorySlug}` }]
+              : []),
+            { name: product.name, path: `/products/${product.slug}` },
+          ]}
+        />
         {/* Mobile Back Link */}
         <nav className="flex sm:hidden items-center text-[10px] font-semibold tracking-widest uppercase text-text-muted">
-          <Link href={product.categoryId ? `/products?category=${product.categoryId}` : '/products'} className="flex items-center hover:text-accent transition-colors gap-1">
+          <Link
+            href={product.categorySlug ? `/categories/${product.categorySlug}` : '/products'}
+            className="flex items-center hover:text-accent transition-colors gap-1"
+          >
             <ChevronLeft size={12} className="-ml-1 shrink-0" />
             <span>Back to {product.category || 'Collection'}</span>
           </Link>
@@ -123,14 +139,29 @@ export default function ProductDetailClient({
           
           {/* Left Column: Image Gallery */}
           <div className="mb-10 lg:mb-0">
-            <ProductGallery images={product.images} name={product.name} badge={product.badge} fallbackImage={fallbackProductImage} />
+            <ProductGallery
+              images={product.images}
+              imageAlts={product.imageAlts}
+              name={product.name}
+              badge={product.badge}
+              fallbackImage={fallbackProductImage}
+            />
           </div>
 
           {/* Right Column: Sticky Purchase Panel */}
           <div className="lg:sticky lg:top-24 self-start flex flex-col">
-            <span className="text-[11px] font-bold text-accent tracking-[0.25em] uppercase mb-2">
-              {product.brand}
-            </span>
+            {product.brandSlug ? (
+              <Link
+                href={`/brands/${product.brandSlug}`}
+                className="text-[11px] font-bold text-accent tracking-[0.25em] uppercase mb-2 hover:underline self-start"
+              >
+                {product.brand}
+              </Link>
+            ) : (
+              <span className="text-[11px] font-bold text-accent tracking-[0.25em] uppercase mb-2">
+                {product.brand}
+              </span>
+            )}
             <h1 className="font-serif text-2xl sm:text-3xl md:text-4xl text-text-main leading-tight mb-3 font-normal">
               {product.name}
             </h1>

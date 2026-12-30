@@ -13,6 +13,7 @@ Concise onboarding documentation explaining how **Beauty Looks Mumbai** is struc
 | [shiprocket-integration.md](./shiprocket-integration.md) | Shiprocket shipping & logistics API integration spec, endpoints, database schema, security rules, testing plan, and phased rollout |
 | [test-cases.md](./test-cases.md) | Priority-tiered (P0/P1/P2) QA test cases covering core e-commerce, payments, webhooks, WhatsApp, alerts, admin, and security/RLS |
 | [delivery-cases.md](./delivery-cases.md) | End-to-end delivery cases covering shipping rules, fulfillment lifecycle, tracking & invoices, WhatsApp delivery webhooks, and returns/refunds |
+| [seo/README.md](./seo/README.md) | Plain-English SEO guide, 4-phase Amazon/Nykaa-level roadmap, technical setup reference, content playbook, and free Google tools checklist |
 
 Start at the root [README.md](../README.md) for local setup, environment variables, and npm scripts.
 

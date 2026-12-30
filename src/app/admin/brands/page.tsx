@@ -20,7 +20,10 @@ export default async function AdminBrandsPage() {
     id: b.id,
     name: b.name,
     slug: b.slug,
-    logo_url: b.logo_url
+    logo_url: b.logo_url,
+    description: b.description || null,
+    meta_title: b.meta_title || null,
+    meta_description: b.meta_description || null,
   }));
 
   return <BrandsClient initialBrands={mappedBrands} />;

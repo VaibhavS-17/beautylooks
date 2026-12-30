@@ -1,5 +1,19 @@
+import type { Metadata } from 'next';
 import { createPublicClient } from '@/lib/supabase/public';
 import HomeClient from './HomeClient';
+import { SITE_NAME, buildPageMetadata } from '@/lib/seo';
+
+export const metadata: Metadata = {
+  ...buildPageMetadata({
+    title: `${SITE_NAME} | Genuine Skincare, Facial Kits & Cosmetics Online in India`,
+    description:
+      'Simple • Genuine • Affordable. Shop 100% authentic salon-grade facial kits, serums, face masks, and cosmetics online in India with fast delivery from Mumbai.',
+    path: '/',
+  }),
+  title: {
+    absolute: `${SITE_NAME} | Genuine Skincare, Facial Kits & Cosmetics Online in India`,
+  },
+};
 
 export const revalidate = 3600;
 

@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { Search, Plus, Image as ImageIcon, Edit, Trash2, Loader2, X, Download, Filter } from 'lucide-react';
 import { formatPrice } from '@/lib/data';
 import MultiMediaUploader from '@/components/admin/MultiMediaUploader';
+import SeoEditorCard from '@/components/admin/SeoEditorCard';
 import AdminConfirmationModal from '../components/AdminConfirmationModal';
 import { exportToCsv } from '../utils/exportToCsv';
 
@@ -27,6 +28,14 @@ interface AdminProduct {
   brand: string;
   category: string;
   faqs: Array<{ question: string; answer: string }>;
+  metaTitle?: string | null;
+  metaDescription?: string | null;
+  sku?: string | null;
+  gtin?: string | null;
+  imageAlts?: string[];
+  ingredients?: string | null;
+  howToUse?: string | null;
+  benefits?: string | null;
 }
 
 interface CategoryItem {
@@ -68,8 +77,9 @@ export default function ProductsTab({
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
   const [editProductItem, setEditProductItem] = useState<AdminProduct | null>(null);
   const [productMediaUrls, setProductMediaUrls] = useState<string[]>([]);
+  const [imageAltsList, setImageAltsList] = useState<string[]>([]);
   const [faqsList, setFaqsList] = useState<Array<{ question: string; answer: string }>>([]);
-  const [modalTab, setModalTab] = useState<'general' | 'media' | 'faqs'>('general');
+  const [modalTab, setModalTab] = useState<'general' | 'media' | 'faqs' | 'seo'>('general');
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -171,6 +181,7 @@ export default function ProductsTab({
             type="button"
             onClick={() => {
               setProductMediaUrls([]);
+              setImageAltsList([]);
               setFaqsList([]);
               setModalTab('general');
               setIsAddProductOpen(true);
@@ -338,6 +349,7 @@ export default function ProductsTab({
                     <button
                       onClick={() => {
                         setProductMediaUrls(product.images || []);
+                        setImageAltsList(product.imageAlts || []);
                         setFaqsList(product.faqs || []);
                         setModalTab('general');
                         setEditProductItem(product);
@@ -406,11 +418,12 @@ export default function ProductsTab({
             </div>
 
             {/* Tab Navigation */}
-            <div className="flex border-b border-[#EFECE6] bg-[#FBF9F6] px-6 gap-1">
+            <div className="flex border-b border-[#EFECE6] bg-[#FBF9F6] px-6 gap-1 overflow-x-auto">
               {[
                 { id: 'general' as const, label: 'General Info' },
                 { id: 'media' as const, label: `Media (${productMediaUrls.length})` },
-                { id: 'faqs' as const, label: `FAQs (${faqsList.length})` }
+                { id: 'faqs' as const, label: `FAQs (${faqsList.length})` },
+                { id: 'seo' as const, label: 'SEO & Details' },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -505,8 +518,8 @@ export default function ProductsTab({
                 </div>
               </div>
 
-              {/* Tab: Media */}
-              <div className={modalTab === 'media' ? '' : 'hidden'}>
+              {/* Tab: Media (Add) */}
+              <div className={modalTab === 'media' ? 'space-y-4' : 'hidden'}>
                 <MultiMediaUploader
                   label="Product Images & Videos"
                   folder="products"
@@ -516,6 +529,104 @@ export default function ProductsTab({
                   acceptVideo={true}
                   required
                 />
+                {productMediaUrls.length > 0 && (
+                  <div className="space-y-2 p-3 bg-[#FBF9F6] border border-[#EFECE6] rounded-xl">
+                    <p className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D]">
+                      Photo Alt Text (Helps Google Image Search)
+                    </p>
+                    {productMediaUrls.map((_, idx) => (
+                      <input
+                        key={idx}
+                        type="text"
+                        placeholder={`Image ${idx + 1} description (e.g. Lotus Gold Facial Kit box front)`}
+                        value={imageAltsList[idx] || ''}
+                        onChange={(e) => {
+                          const next = [...imageAltsList];
+                          next[idx] = e.target.value;
+                          setImageAltsList(next);
+                        }}
+                        className="w-full text-xs py-2 px-3 border border-[#EFECE6] rounded-lg focus:border-[#CA8A04] outline-none bg-white"
+                      />
+                    ))}
+                  </div>
+                )}
+                <input
+                  type="hidden"
+                  name="imageAlts"
+                  value={JSON.stringify(productMediaUrls.map((_, i) => (imageAltsList[i] || '').trim()))}
+                />
+              </div>
+
+              {/* Tab: SEO & Details (Add) */}
+              <div className={modalTab === 'seo' ? 'space-y-4' : 'hidden'}>
+                <SeoEditorCard
+                  fallbackTitle="Product Name — ₹Price"
+                  fallbackDescription="Buy genuine skincare and facial kits online in India with fast delivery from Mumbai."
+                  urlPath="/products/new-product"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="flex flex-col">
+                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                        SKU Code (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        name="sku"
+                        placeholder="e.g. BLM-LOT-GOLD-250"
+                        className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                      />
+                    </div>
+                    <div className="flex flex-col">
+                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                        Barcode / GTIN / EAN (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        name="gtin"
+                        pattern="[0-9]{8,14}"
+                        title="8 to 14 digit barcode number"
+                        placeholder="e.g. 8901234567890"
+                        className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                      />
+                    </div>
+                  </div>
+                </SeoEditorCard>
+
+                <div className="space-y-3">
+                  <div className="flex flex-col">
+                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                      Key Ingredients (Optional)
+                    </label>
+                    <textarea
+                      name="ingredients"
+                      rows={2}
+                      placeholder="e.g. Niacinamide, Hyaluronic Acid, 24K Gold Dust, Aloe Vera..."
+                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col">
+                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                      How to Use (Optional)
+                    </label>
+                    <textarea
+                      name="howToUse"
+                      rows={2}
+                      placeholder="Step-by-step usage instructions..."
+                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col">
+                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                      Key Benefits (Optional)
+                    </label>
+                    <textarea
+                      name="benefits"
+                      rows={2}
+                      placeholder="One benefit per line (e.g. Brightens dull skin, Deeply hydrates pores)..."
+                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* Tab: FAQs */}
@@ -598,11 +709,12 @@ export default function ProductsTab({
             </div>
 
             {/* Tab Navigation */}
-            <div className="flex border-b border-[#EFECE6] bg-[#FBF9F6] px-6 gap-1">
+            <div className="flex border-b border-[#EFECE6] bg-[#FBF9F6] px-6 gap-1 overflow-x-auto">
               {[
                 { id: 'general' as const, label: 'General Info' },
                 { id: 'media' as const, label: `Media (${productMediaUrls.length})` },
-                { id: 'faqs' as const, label: `FAQs (${faqsList.length})` }
+                { id: 'faqs' as const, label: `FAQs (${faqsList.length})` },
+                { id: 'seo' as const, label: 'SEO & Details' },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -699,8 +811,8 @@ export default function ProductsTab({
                 </div>
               </div>
 
-              {/* Tab: Media */}
-              <div className={modalTab === 'media' ? '' : 'hidden'}>
+              {/* Tab: Media (Edit) */}
+              <div className={modalTab === 'media' ? 'space-y-4' : 'hidden'}>
                 <MultiMediaUploader
                   label="Product Images & Videos"
                   folder="products"
@@ -710,6 +822,116 @@ export default function ProductsTab({
                   acceptVideo={true}
                   required
                 />
+                {productMediaUrls.length > 0 && (
+                  <div className="space-y-2 p-3 bg-[#FBF9F6] border border-[#EFECE6] rounded-xl">
+                    <p className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D]">
+                      Photo Alt Text (Helps Google Image Search)
+                    </p>
+                    {productMediaUrls.map((_, idx) => (
+                      <input
+                        key={idx}
+                        type="text"
+                        placeholder={`Image ${idx + 1} description (e.g. ${editProductItem.name} front view)`}
+                        value={imageAltsList[idx] || ''}
+                        onChange={(e) => {
+                          const next = [...imageAltsList];
+                          next[idx] = e.target.value;
+                          setImageAltsList(next);
+                        }}
+                        className="w-full text-xs py-2 px-3 border border-[#EFECE6] rounded-lg focus:border-[#CA8A04] outline-none bg-white"
+                      />
+                    ))}
+                  </div>
+                )}
+                <input
+                  type="hidden"
+                  name="imageAlts"
+                  value={JSON.stringify(productMediaUrls.map((_, i) => (imageAltsList[i] || '').trim()))}
+                />
+              </div>
+
+              {/* Tab: SEO & Details (Edit) */}
+              <div className={modalTab === 'seo' ? 'space-y-4' : 'hidden'}>
+                <SeoEditorCard
+                  key={editProductItem.id}
+                  initialMetaTitle={editProductItem.metaTitle}
+                  initialMetaDescription={editProductItem.metaDescription}
+                  fallbackTitle={`${editProductItem.name} — ₹${editProductItem.salePrice || editProductItem.price}`}
+                  fallbackDescription={
+                    editProductItem.shortDescription ||
+                    editProductItem.description ||
+                    `Buy genuine ${editProductItem.name} online at Beauty Looks Mumbai.`
+                  }
+                  urlPath={`/products/${editProductItem.slug}`}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="flex flex-col">
+                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                        SKU Code (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        name="sku"
+                        defaultValue={editProductItem.sku || ''}
+                        placeholder="e.g. BLM-LOT-GOLD-250"
+                        className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                      />
+                    </div>
+                    <div className="flex flex-col">
+                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                        Barcode / GTIN / EAN (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        name="gtin"
+                        defaultValue={editProductItem.gtin || ''}
+                        pattern="[0-9]{8,14}"
+                        title="8 to 14 digit barcode number"
+                        placeholder="e.g. 8901234567890"
+                        className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                      />
+                    </div>
+                  </div>
+                </SeoEditorCard>
+
+                <div className="space-y-3">
+                  <div className="flex flex-col">
+                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                      Key Ingredients (Optional)
+                    </label>
+                    <textarea
+                      name="ingredients"
+                      defaultValue={editProductItem.ingredients || ''}
+                      rows={2}
+                      placeholder="e.g. Niacinamide, Hyaluronic Acid, 24K Gold Dust, Aloe Vera..."
+                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col">
+                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                      How to Use (Optional)
+                    </label>
+                    <textarea
+                      name="howToUse"
+                      defaultValue={editProductItem.howToUse || ''}
+                      rows={2}
+                      placeholder="Step-by-step usage instructions..."
+                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col">
+                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                      Key Benefits (Optional)
+                    </label>
+                    <textarea
+                      name="benefits"
+                      defaultValue={editProductItem.benefits || ''}
+                      rows={2}
+                      placeholder="One benefit per line (e.g. Brightens dull skin, Deeply hydrates pores)..."
+                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* Tab: FAQs */}

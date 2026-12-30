@@ -158,7 +158,7 @@ export default function HomeClient({ featuredProducts, categories, blogPosts, si
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-8">
           {categories.map((category) => (
             <Link
-              href={`/products?category=${category.slug}`}
+              href={`/categories/${category.slug}`}
               key={category.id}
               className="group block"
             >

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { Plus, Image as ImageIcon, Edit, Trash2, Loader2, X, Download } from 'lucide-react';
 import ImageUploader from '@/components/admin/ImageUploader';
+import SeoEditorCard from '@/components/admin/SeoEditorCard';
 import AdminConfirmationModal from '../components/AdminConfirmationModal';
 import { exportToCsv } from '../utils/exportToCsv';
 
@@ -13,6 +14,9 @@ interface CategoryItem {
   slug: string;
   description: string | null;
   image_url: string | null;
+  seo_intro?: string | null;
+  meta_title?: string | null;
+  meta_description?: string | null;
 }
 
 interface CategoriesTabProps {
@@ -127,7 +131,7 @@ export default function CategoriesTab({
               <h4 className="font-display font-semibold text-base">{c.name}</h4>
               <p className="text-xs text-[#8C8885] line-clamp-2 font-light leading-relaxed">{c.description || 'No description added yet.'}</p>
               <div className="flex justify-between items-center pt-2 border-t border-[#FBF9F6]">
-                <span className="text-[10px] font-medium tracking-wide text-[#8A8177]">URL Link: /{c.name.toLowerCase().replace(/\s+/g, '-')}</span>
+                <span className="text-[10px] font-medium tracking-wide text-[#8A8177]">/categories/{c.slug}</span>
                 <div className="flex space-x-2">
                   <button
                     onClick={() => {
@@ -184,6 +188,23 @@ export default function CategoriesTab({
                 />
                 <input type="hidden" name="imageUrl" value={uploadedCategoryImg} />
               </div>
+              <SeoEditorCard
+                fallbackTitle="Shop Category Online in India"
+                fallbackDescription="Explore 100% genuine beauty products delivered across Mumbai and India."
+                urlPath="/categories/new-category"
+              >
+                <div className="flex flex-col">
+                  <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                    SEO Intro Paragraph (Optional)
+                  </label>
+                  <textarea
+                    name="seoIntro"
+                    rows={2}
+                    placeholder="Helpful intro shown at the top of the /categories/[slug] page..."
+                    className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                  />
+                </div>
+              </SeoEditorCard>
               <div className="flex justify-end space-x-3 pt-4 border-t border-[#EFECE6]">
                 <button type="button" onClick={() => setIsAddCategoryOpen(false)} className="px-4 py-2 border border-[#EFECE6] rounded-xl text-xs font-semibold">Cancel</button>
                 <button type="submit" disabled={loading} className="bg-[#CA8A04] hover:bg-[#1C1917] text-white px-6 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all">
@@ -228,6 +249,31 @@ export default function CategoriesTab({
                 />
                 <input type="hidden" name="imageUrl" value={uploadedCategoryImg} />
               </div>
+              <SeoEditorCard
+                key={editCategoryItem.id}
+                initialMetaTitle={editCategoryItem.meta_title}
+                initialMetaDescription={editCategoryItem.meta_description}
+                fallbackTitle={`Buy ${editCategoryItem.name} Online in India`}
+                fallbackDescription={
+                  editCategoryItem.seo_intro ||
+                  editCategoryItem.description ||
+                  `Shop 100% genuine ${editCategoryItem.name} online at Beauty Looks Mumbai.`
+                }
+                urlPath={`/categories/${editCategoryItem.slug}`}
+              >
+                <div className="flex flex-col">
+                  <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                    SEO Intro Paragraph (Optional)
+                  </label>
+                  <textarea
+                    name="seoIntro"
+                    defaultValue={editCategoryItem.seo_intro || ''}
+                    rows={2}
+                    placeholder="Helpful intro shown at the top of the category page..."
+                    className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                  />
+                </div>
+              </SeoEditorCard>
               <div className="flex justify-end space-x-3 pt-4 border-t border-[#EFECE6]">
                 <button type="button" onClick={() => setEditCategoryItem(null)} className="px-4 py-2 border border-[#EFECE6] rounded-xl text-xs font-semibold">Cancel</button>
                 <button type="submit" disabled={loading} className="bg-[#CA8A04] hover:bg-[#1C1917] text-white px-6 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all">

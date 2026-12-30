@@ -1,9 +1,12 @@
 import { Metadata } from 'next';
+import { buildPageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: "Returns Policy | Beauty Looks Mumbai",
-  description: "Information about returns and refunds for Beauty Looks Mumbai.",
-};
+export const metadata: Metadata = buildPageMetadata({
+  title: 'Returns & Refunds Policy',
+  description:
+    'Learn about Beauty Looks Mumbai’s 7-day return window for unopened products, damaged-item replacements, and refund timelines.',
+  path: '/returns',
+});
 
 export default function ReturnsPage() {
   return (

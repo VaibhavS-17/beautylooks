@@ -38,6 +38,51 @@ const uuidSchema = z.string().uuid('Invalid ID format.');
 // PRODUCTS ACTIONS
 // ---------------------------------------------------------------------------
 
+const optionalTrimmed = (val: FormDataEntryValue | null) => {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : null;
+};
+
+const gtinSchema = z
+  .string()
+  .regex(/^[0-9]{8,14}$/, 'Barcode (GTIN/EAN) must be 8 to 14 digits.')
+  .nullable()
+  .optional();
+
+function parseStringArrayJson(input?: string | null): string[] {
+  if (!input) return [];
+  try {
+    const parsed = JSON.parse(input);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((v) => (typeof v === 'string' ? v.trim() : ''));
+  } catch {
+    return [];
+  }
+}
+
+function parseFaqArrayJson(input?: string | null): Array<{ question: string; answer: string }> {
+  if (!input) return [];
+  try {
+    const parsed = JSON.parse(input);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (f: Record<string, unknown>) =>
+          typeof f?.question === 'string' &&
+          f.question.trim() &&
+          typeof f?.answer === 'string' &&
+          f.answer.trim()
+      )
+      .map((f: Record<string, unknown>) => ({
+        question: (f.question as string).trim(),
+        answer: (f.answer as string).trim(),
+      }));
+  } catch {
+    return [];
+  }
+}
+
 const productSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   description: z.string().min(1, 'Description is required'),
@@ -53,6 +98,14 @@ const productSchema = z.object({
   imagesInput: z.string().nullable().optional(),
   image: z.string().nullable().optional(),
   faqsInput: z.string().nullable().optional(),
+  metaTitle: z.string().max(120).nullable().optional(),
+  metaDescription: z.string().max(320).nullable().optional(),
+  sku: z.string().max(80).nullable().optional(),
+  gtin: gtinSchema,
+  imageAltsInput: z.string().nullable().optional(),
+  ingredients: z.string().nullable().optional(),
+  howToUse: z.string().nullable().optional(),
+  benefits: z.string().nullable().optional(),
 });
 
 export async function createProduct(formData: FormData) {
@@ -75,6 +128,14 @@ export async function createProduct(formData: FormData) {
     imagesInput: formData.get('images'),
     image: formData.get('image'),
     faqsInput: formData.get('faqs') || '',
+    metaTitle: optionalTrimmed(formData.get('metaTitle')),
+    metaDescription: optionalTrimmed(formData.get('metaDescription')),
+    sku: optionalTrimmed(formData.get('sku')),
+    gtin: optionalTrimmed(formData.get('gtin')),
+    imageAltsInput: formData.get('imageAlts') as string | null,
+    ingredients: optionalTrimmed(formData.get('ingredients')),
+    howToUse: optionalTrimmed(formData.get('howToUse')),
+    benefits: optionalTrimmed(formData.get('benefits')),
   };
 
   const parsed = productSchema.safeParse(raw);
@@ -98,18 +159,9 @@ export async function createProduct(formData: FormData) {
 
   const slug = data.name.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
 
-  // Parse FAQs
-  let faqs: Array<{ question: string; answer: string }> = [];
-  if (data.faqsInput) {
-    try {
-      const parsedFaqs = JSON.parse(data.faqsInput);
-      if (Array.isArray(parsedFaqs)) {
-        faqs = parsedFaqs.filter((f: Record<string, unknown>) => f.question && f.answer);
-      }
-    } catch {
-      // Ignore invalid JSON, default to empty array
-    }
-  }
+  // Parse FAQs & Image Alt Texts
+  const faqs = parseFaqArrayJson(data.faqsInput);
+  const imageAlts = parseStringArrayJson(data.imageAltsInput);
 
   try {
     const { error } = await supabase.from('products').insert({
@@ -127,6 +179,14 @@ export async function createProduct(formData: FormData) {
       is_active: data.isActive,
       images,
       faqs,
+      meta_title: data.metaTitle ?? null,
+      meta_description: data.metaDescription ?? null,
+      sku: data.sku ?? null,
+      gtin: data.gtin ?? null,
+      image_alts: imageAlts,
+      ingredients: data.ingredients ?? null,
+      how_to_use: data.howToUse ?? null,
+      benefits: data.benefits ?? null,
     });
 
     if (error) {
@@ -136,8 +196,13 @@ export async function createProduct(formData: FormData) {
     }
 
     revalidatePath('/admin');
+    revalidatePath('/admin/products');
     revalidatePath('/products');
     revalidatePath(`/products/${slug}`);
+    revalidatePath('/categories', 'layout');
+    revalidatePath('/brands', 'layout');
+    revalidatePath('/skin-type', 'layout');
+    revalidatePath('/sitemap.xml');
     revalidatePath('/');
     return { success: true };
   } catch (error) {
@@ -170,6 +235,14 @@ export async function updateProduct(formData: FormData) {
     isActive: formData.get('isActive') === 'true',
     imagesInput: formData.get('images'),
     faqsInput: formData.get('faqs') || '',
+    metaTitle: optionalTrimmed(formData.get('metaTitle')),
+    metaDescription: optionalTrimmed(formData.get('metaDescription')),
+    sku: optionalTrimmed(formData.get('sku')),
+    gtin: optionalTrimmed(formData.get('gtin')),
+    imageAltsInput: formData.get('imageAlts') as string | null,
+    ingredients: optionalTrimmed(formData.get('ingredients')),
+    howToUse: optionalTrimmed(formData.get('howToUse')),
+    benefits: optionalTrimmed(formData.get('benefits')),
   };
 
   const parsed = productSchema.safeParse(raw);
@@ -201,8 +274,19 @@ export async function updateProduct(formData: FormData) {
       stock_quantity: data.stockQuantity,
       is_featured: data.isFeatured,
       is_active: data.isActive,
+      meta_title: data.metaTitle ?? null,
+      meta_description: data.metaDescription ?? null,
+      sku: data.sku ?? null,
+      gtin: data.gtin ?? null,
+      ingredients: data.ingredients ?? null,
+      how_to_use: data.howToUse ?? null,
+      benefits: data.benefits ?? null,
       updated_at: new Date().toISOString(),
     };
+
+    if (data.imageAltsInput !== null && data.imageAltsInput !== undefined) {
+      updateData.image_alts = parseStringArrayJson(data.imageAltsInput);
+    }
 
     if (data.imagesInput) {
       try {
@@ -214,18 +298,7 @@ export async function updateProduct(formData: FormData) {
     }
 
     // Parse FAQs
-    if (data.faqsInput) {
-      try {
-        const parsedFaqs = JSON.parse(data.faqsInput);
-        if (Array.isArray(parsedFaqs)) {
-          updateData.faqs = parsedFaqs.filter((f: Record<string, unknown>) => f.question && f.answer);
-        }
-      } catch {
-        // Ignore invalid JSON
-      }
-    } else {
-      updateData.faqs = [];
-    }
+    updateData.faqs = parseFaqArrayJson(data.faqsInput);
 
     const { error } = await supabase.from('products').update(updateData).eq('id', idParsed.data);
 
@@ -263,8 +336,13 @@ export async function updateProduct(formData: FormData) {
     }
 
     revalidatePath('/admin');
+    revalidatePath('/admin/products');
     revalidatePath('/products');
     revalidatePath(`/products/${slug}`);
+    revalidatePath('/categories', 'layout');
+    revalidatePath('/brands', 'layout');
+    revalidatePath('/skin-type', 'layout');
+    revalidatePath('/sitemap.xml');
     revalidatePath('/');
     return { success: true };
   } catch (error) {
@@ -307,6 +385,9 @@ export async function deleteProductAdmin(productId: string) {
 const brandSchema = z.object({
   name: z.string().min(1, 'Brand name is required'),
   logoUrl: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  metaTitle: z.string().max(120).nullable().optional(),
+  metaDescription: z.string().max(320).nullable().optional(),
 });
 
 export async function createBrand(formData: FormData) {
@@ -317,15 +398,25 @@ export async function createBrand(formData: FormData) {
   const raw = {
     name: formData.get('name'),
     logoUrl: formData.get('logoUrl') || null,
+    description: optionalTrimmed(formData.get('description')),
+    metaTitle: optionalTrimmed(formData.get('metaTitle')),
+    metaDescription: optionalTrimmed(formData.get('metaDescription')),
   };
   const parsed = brandSchema.safeParse(raw);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
-  const { name, logoUrl } = parsed.data;
+  const { name, logoUrl, description, metaTitle, metaDescription } = parsed.data;
 
   const slug = name.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
 
   try {
-    const { error } = await supabase.from('brands').insert({ name, slug, logo_url: logoUrl });
+    const { error } = await supabase.from('brands').insert({
+      name,
+      slug,
+      logo_url: logoUrl,
+      description: description ?? null,
+      meta_title: metaTitle ?? null,
+      meta_description: metaDescription ?? null,
+    });
     if (error) {
       console.error('Create brand error:', error);
       return { error: 'An unexpected error occurred.' };
@@ -334,6 +425,9 @@ export async function createBrand(formData: FormData) {
     revalidatePath('/admin');
     revalidatePath('/admin/brands');
     revalidatePath('/products');
+    revalidatePath('/brands');
+    revalidatePath(`/brands/${slug}`);
+    revalidatePath('/sitemap.xml');
     revalidatePath('/');
     return { success: true };
   } catch (error) {
@@ -355,15 +449,24 @@ export async function updateBrand(formData: FormData) {
   const raw = {
     name: formData.get('name'),
     logoUrl: formData.get('logoUrl'),
+    description: optionalTrimmed(formData.get('description')),
+    metaTitle: optionalTrimmed(formData.get('metaTitle')),
+    metaDescription: optionalTrimmed(formData.get('metaDescription')),
   };
   const parsed = brandSchema.safeParse(raw);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
-  const { name, logoUrl } = parsed.data;
+  const { name, logoUrl, description, metaTitle, metaDescription } = parsed.data;
 
   const slug = name.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
 
   try {
-    const updateData: Record<string, unknown> = { name, slug };
+    const updateData: Record<string, unknown> = {
+      name,
+      slug,
+      description: description ?? null,
+      meta_title: metaTitle ?? null,
+      meta_description: metaDescription ?? null,
+    };
     if (logoUrl !== undefined) updateData.logo_url = logoUrl || null;
 
     const { error } = await supabase.from('brands').update(updateData).eq('id', idParsed.data);
@@ -375,6 +478,9 @@ export async function updateBrand(formData: FormData) {
     revalidatePath('/admin');
     revalidatePath('/admin/brands');
     revalidatePath('/products');
+    revalidatePath('/brands');
+    revalidatePath(`/brands/${slug}`);
+    revalidatePath('/sitemap.xml');
     revalidatePath('/');
     return { success: true };
   } catch (error) {
@@ -422,6 +528,9 @@ const categorySchema = z.object({
   name: z.string().min(1, 'Category name is required'),
   description: z.string().nullable().optional(),
   imageUrl: z.string().nullable().optional(),
+  seoIntro: z.string().nullable().optional(),
+  metaTitle: z.string().max(120).nullable().optional(),
+  metaDescription: z.string().max(320).nullable().optional(),
 });
 
 export async function createCategory(formData: FormData) {
@@ -433,15 +542,26 @@ export async function createCategory(formData: FormData) {
     name: formData.get('name'),
     description: formData.get('description') || null,
     imageUrl: formData.get('imageUrl') || null,
+    seoIntro: optionalTrimmed(formData.get('seoIntro')),
+    metaTitle: optionalTrimmed(formData.get('metaTitle')),
+    metaDescription: optionalTrimmed(formData.get('metaDescription')),
   };
   const parsed = categorySchema.safeParse(raw);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
-  const { name, description, imageUrl } = parsed.data;
+  const { name, description, imageUrl, seoIntro, metaTitle, metaDescription } = parsed.data;
 
   const slug = name.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
 
   try {
-    const { error } = await supabase.from('categories').insert({ name, slug, description, image_url: imageUrl });
+    const { error } = await supabase.from('categories').insert({
+      name,
+      slug,
+      description,
+      image_url: imageUrl,
+      seo_intro: seoIntro ?? null,
+      meta_title: metaTitle ?? null,
+      meta_description: metaDescription ?? null,
+    });
     if (error) {
       console.error('Create category error:', error);
       return { error: 'An unexpected error occurred.' };
@@ -450,6 +570,9 @@ export async function createCategory(formData: FormData) {
     revalidatePath('/admin');
     revalidatePath('/admin/categories');
     revalidatePath('/products');
+    revalidatePath('/categories');
+    revalidatePath(`/categories/${slug}`);
+    revalidatePath('/sitemap.xml');
     revalidatePath('/');
     revalidatePath('/', 'layout');
     return { success: true };
@@ -473,15 +596,25 @@ export async function updateCategory(formData: FormData) {
     name: formData.get('name'),
     description: formData.get('description') || null,
     imageUrl: formData.get('imageUrl'),
+    seoIntro: optionalTrimmed(formData.get('seoIntro')),
+    metaTitle: optionalTrimmed(formData.get('metaTitle')),
+    metaDescription: optionalTrimmed(formData.get('metaDescription')),
   };
   const parsed = categorySchema.safeParse(raw);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
-  const { name, description, imageUrl } = parsed.data;
+  const { name, description, imageUrl, seoIntro, metaTitle, metaDescription } = parsed.data;
 
   const slug = name.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
 
   try {
-    const updateData: Record<string, unknown> = { name, slug, description };
+    const updateData: Record<string, unknown> = {
+      name,
+      slug,
+      description,
+      seo_intro: seoIntro ?? null,
+      meta_title: metaTitle ?? null,
+      meta_description: metaDescription ?? null,
+    };
     if (imageUrl !== undefined) updateData.image_url = imageUrl || null;
 
     const { error } = await supabase.from('categories').update(updateData).eq('id', idParsed.data);
@@ -493,6 +626,9 @@ export async function updateCategory(formData: FormData) {
     revalidatePath('/admin');
     revalidatePath('/admin/categories');
     revalidatePath('/products');
+    revalidatePath('/categories');
+    revalidatePath(`/categories/${slug}`);
+    revalidatePath('/sitemap.xml');
     revalidatePath('/');
     revalidatePath('/', 'layout');
     return { success: true };
@@ -543,6 +679,10 @@ const blogSchema = z.object({
   excerpt: z.string().nullable().optional(),
   coverImage: z.string().nullable().optional(),
   isPublished: z.boolean().default(false),
+  metaTitle: z.string().max(120).nullable().optional(),
+  metaDescription: z.string().max(320).nullable().optional(),
+  primaryKeyword: z.string().max(100).nullable().optional(),
+  relatedCategorySlug: z.string().max(100).nullable().optional(),
 });
 
 export async function createBlog(formData: FormData) {
@@ -556,6 +696,10 @@ export async function createBlog(formData: FormData) {
     excerpt: formData.get('excerpt') || null,
     coverImage: formData.get('coverImage') || null,
     isPublished: formData.get('isPublished') === 'true',
+    metaTitle: optionalTrimmed(formData.get('metaTitle')),
+    metaDescription: optionalTrimmed(formData.get('metaDescription')),
+    primaryKeyword: optionalTrimmed(formData.get('primaryKeyword')),
+    relatedCategorySlug: optionalTrimmed(formData.get('relatedCategorySlug')),
   };
   const parsed = blogSchema.safeParse(raw);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
@@ -573,6 +717,10 @@ export async function createBlog(formData: FormData) {
       author_id: authCheck.userId,
       is_published: data.isPublished,
       published_at: data.isPublished ? new Date().toISOString() : null,
+      meta_title: data.metaTitle ?? null,
+      meta_description: data.metaDescription ?? null,
+      primary_keyword: data.primaryKeyword ?? null,
+      related_category_slug: data.relatedCategorySlug ?? null,
     });
 
     if (error) {
@@ -583,6 +731,8 @@ export async function createBlog(formData: FormData) {
     revalidatePath('/admin');
     revalidatePath('/admin/blogs');
     revalidatePath('/blog');
+    revalidatePath(`/blog/${slug}`);
+    revalidatePath('/sitemap.xml');
     return { success: true };
   } catch (error) {
     const err = error as Error;
@@ -606,6 +756,10 @@ export async function updateBlog(formData: FormData) {
     excerpt: formData.get('excerpt') || null,
     coverImage: formData.get('coverImage'),
     isPublished: formData.get('isPublished') === 'true',
+    metaTitle: optionalTrimmed(formData.get('metaTitle')),
+    metaDescription: optionalTrimmed(formData.get('metaDescription')),
+    primaryKeyword: optionalTrimmed(formData.get('primaryKeyword')),
+    relatedCategorySlug: optionalTrimmed(formData.get('relatedCategorySlug')),
   };
   const parsed = blogSchema.safeParse(raw);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
@@ -621,6 +775,10 @@ export async function updateBlog(formData: FormData) {
       excerpt: data.excerpt,
       is_published: data.isPublished,
       published_at: data.isPublished ? new Date().toISOString() : null,
+      meta_title: data.metaTitle ?? null,
+      meta_description: data.metaDescription ?? null,
+      primary_keyword: data.primaryKeyword ?? null,
+      related_category_slug: data.relatedCategorySlug ?? null,
       updated_at: new Date().toISOString(),
     };
     if (data.coverImage !== undefined) updateData.cover_image = data.coverImage || null;
@@ -635,6 +793,7 @@ export async function updateBlog(formData: FormData) {
     revalidatePath('/admin/blogs');
     revalidatePath('/blog');
     revalidatePath(`/blog/${slug}`);
+    revalidatePath('/sitemap.xml');
     return { success: true };
   } catch (error) {
     const err = error as Error;
@@ -683,6 +842,11 @@ const siteSettingsSchema = z.object({
   heroButtonText: z.string().optional(),
   heroButtonLink: z.string().optional(),
   commonFaqs: z.string().optional(),
+  socialInstagram: z.string().nullable().optional(),
+  socialFacebook: z.string().nullable().optional(),
+  socialYoutube: z.string().nullable().optional(),
+  businessAddress: z.string().nullable().optional(),
+  businessPhone: z.string().nullable().optional(),
 });
 
 export async function updateSiteSettings(formData: FormData) {
@@ -700,6 +864,11 @@ export async function updateSiteSettings(formData: FormData) {
     heroButtonText: formData.get('heroButtonText') || '',
     heroButtonLink: formData.get('heroButtonLink') || '',
     commonFaqs: formData.get('commonFaqs') || '',
+    socialInstagram: optionalTrimmed(formData.get('socialInstagram')),
+    socialFacebook: optionalTrimmed(formData.get('socialFacebook')),
+    socialYoutube: optionalTrimmed(formData.get('socialYoutube')),
+    businessAddress: optionalTrimmed(formData.get('businessAddress')),
+    businessPhone: optionalTrimmed(formData.get('businessPhone')),
   };
   const parsed = siteSettingsSchema.safeParse(raw);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
@@ -726,6 +895,12 @@ export async function updateSiteSettings(formData: FormData) {
       hero_button_link: data.heroButtonLink,
       updated_at: new Date().toISOString(),
     };
+
+    if (formData.has('socialInstagram')) updatePayload.social_instagram = data.socialInstagram ?? null;
+    if (formData.has('socialFacebook')) updatePayload.social_facebook = data.socialFacebook ?? null;
+    if (formData.has('socialYoutube')) updatePayload.social_youtube = data.socialYoutube ?? null;
+    if (formData.has('businessAddress')) updatePayload.business_address = data.businessAddress ?? null;
+    if (formData.has('businessPhone')) updatePayload.business_phone = data.businessPhone ?? null;
 
     if (commonFaqsParsed !== undefined) {
       updatePayload.common_faqs = commonFaqsParsed;

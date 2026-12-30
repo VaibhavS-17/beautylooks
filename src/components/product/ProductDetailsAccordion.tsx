@@ -116,13 +116,36 @@ export function ProductDetailsAccordion({ product, commonFaqs }: ProductDetailsA
         </div>
       </div>
 
-      {/* Ingredients */}
+      {/* Ingredients & How to Use */}
       <div className="pt-10 border-t border-border">
         <h2 className="font-serif text-2xl text-text-main mb-4 font-normal">Complete Ingredients &amp; Usage</h2>
-        <div className="max-w-3xl text-sm text-text-muted font-light leading-relaxed space-y-3">
+        <div className="max-w-3xl text-sm text-text-muted font-light leading-relaxed space-y-4">
           <p>
             {product.ingredients || 'Aqua, Glycerin, Niacinamide, Sodium Hyaluronate, Botanical Extracts, Tocopherol Acetate, Panthenol, Phenoxyethanol.'}
           </p>
+          {product.howToUse && (
+            <div className="p-4 rounded-xl bg-secondary/40 border border-border">
+              <h3 className="text-[10px] font-bold text-accent mb-1.5 uppercase tracking-widest">How to Use</h3>
+              <p className="whitespace-pre-line">{product.howToUse}</p>
+            </div>
+          )}
+          {typeof product.benefits === 'string' && product.benefits.trim() && (
+            <div className="space-y-1.5">
+              <h3 className="text-[10px] font-bold text-accent uppercase tracking-widest">Key Benefits</h3>
+              <ul className="space-y-1.5">
+                {product.benefits
+                  .split('\n')
+                  .map((line) => line.trim())
+                  .filter(Boolean)
+                  .map((benefit, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <CheckCircle2 size={14} className="text-accent shrink-0 mt-0.5" />
+                      <span>{benefit}</span>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )}
           <p className="italic text-xs text-text-muted/80">
             Always inspect physical product packaging for the batch-specific ingredient list and instructions for use.
           </p>

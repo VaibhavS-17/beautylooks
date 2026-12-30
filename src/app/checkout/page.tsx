@@ -18,6 +18,7 @@ import { buildWaMeUrl } from '@/lib/whatsapp/phone';
 import { AddressModal } from '@/components/account/AddressModal';
 import { NotifyMeButton } from '@/components/product/NotifyMeButton';
 import { createClient } from '@/lib/supabase/client';
+import { trackBeginCheckout, trackPurchase } from '@/lib/analytics';
 import { toast } from 'react-hot-toast';
 import { z } from 'zod';
 
@@ -89,6 +90,7 @@ function CheckoutContent() {
   const orderReviewRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const inputRefs = useRef<Record<string, HTMLInputElement | HTMLSelectElement | null>>({});
+  const trackedBeginCheckoutRef = useRef(false);
 
   // Guest conversion state
   const [conversionPassword, setConversionPassword] = useState('');
@@ -194,6 +196,25 @@ function CheckoutContent() {
   useEffect(() => {
     loadSavedAddresses();
   }, []);
+
+  // Track GA4 begin_checkout once when checkout has items
+  useEffect(() => {
+    if (trackedBeginCheckoutRef.current || checkoutItems.length === 0) return;
+    trackedBeginCheckoutRef.current = true;
+    trackBeginCheckout(
+      checkoutItems.map((item) => ({
+        item_id: item.product.sku || item.product.slug || item.product.id,
+        item_name: item.product.name,
+        item_brand: item.product.brand,
+        item_category: item.product.category,
+        price: item.product.salePrice ?? item.product.price,
+        quantity: item.quantity,
+      })),
+      totalPrice,
+      appliedDiscount?.code
+    );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkoutItems.length]);
 
   // Check real-time stock for cart items on mount
   useEffect(() => {
@@ -471,6 +492,20 @@ function CheckoutContent() {
 
       // Free ₹0 order (e.g., 100% coupon): already confirmed on the server, skip Razorpay modal
       if (res.freeOrder) {
+        trackPurchase({
+          transactionId: res.orderId!,
+          value: finalTotal,
+          shipping: shippingCharge,
+          coupon: appliedDiscount?.code,
+          items: checkoutItems.map((item) => ({
+            item_id: item.product.sku || item.product.slug || item.product.id,
+            item_name: item.product.name,
+            item_brand: item.product.brand,
+            item_category: item.product.category,
+            price: item.product.salePrice ?? item.product.price,
+            quantity: item.quantity,
+          })),
+        });
         if (isBuyNow) {
           clearBuyNowItem();
         } else {
@@ -506,6 +541,20 @@ function CheckoutContent() {
               razorpay_signature: response.razorpay_signature,
             });
             if (verifyRes.success) {
+              trackPurchase({
+                transactionId: res.orderId!,
+                value: finalTotal,
+                shipping: shippingCharge,
+                coupon: appliedDiscount?.code,
+                items: checkoutItems.map((item) => ({
+                  item_id: item.product.sku || item.product.slug || item.product.id,
+                  item_name: item.product.name,
+                  item_brand: item.product.brand,
+                  item_category: item.product.category,
+                  price: item.product.salePrice ?? item.product.price,
+                  quantity: item.quantity,
+                })),
+              });
               if (isBuyNow) {
                 clearBuyNowItem();
               } else {
@@ -944,7 +993,7 @@ function CheckoutContent() {
                     <div className="flex flex-col">
                       <label className="text-[11px] font-bold text-gray-600 uppercase tracking-widest mb-1.5 block">Pincode *</label>
                       <div className="relative">
-                        <input ref={(el) => { inputRefs.current['pincode'] = el; }} type="text" name="pincode" value={formData.pincode} onChange={handleInputChange} maxLength={6} placeholder="e.g. 400082" className={`w-full bg-white border rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#C9A94E] shadow-sm transition-all ${formErrors.pincode ? 'border-red-600' : 'border-gray-200'}`} />
+                        <input ref={(el) => { inputRefs.current['pincode'] = el; }} type="text" name="pincode" value={formData.pincode} onChange={handleInputChange} maxLength={6} placeholder="e.g. 400080" className={`w-full bg-white border rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#C9A94E] shadow-sm transition-all ${formErrors.pincode ? 'border-red-600' : 'border-gray-200'}`} />
                         {formErrors.pincode && (
                           <div className="absolute right-0 -bottom-5 flex items-center text-red-600 mt-1">
                             <span className="text-[10px] mr-1">Required</span>

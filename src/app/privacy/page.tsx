@@ -1,9 +1,12 @@
 import { Metadata } from 'next';
+import { buildPageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Privacy Policy | Beauty Looks Mumbai',
-  description: 'Our privacy policy and data collection practices.',
-};
+export const metadata: Metadata = buildPageMetadata({
+  title: 'Privacy Policy',
+  description:
+    'How Beauty Looks Mumbai collects, protects, and uses customer information when shopping online.',
+  path: '/privacy',
+});
 
 export default function PrivacyPolicyPage() {
   return (

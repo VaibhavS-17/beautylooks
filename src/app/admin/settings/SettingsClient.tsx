@@ -15,6 +15,11 @@ interface SiteSettings {
   hero_button_text: string;
   hero_button_link: string;
   common_faqs?: Array<{ question: string; answer: string }>;
+  social_instagram?: string;
+  social_facebook?: string;
+  social_youtube?: string;
+  business_address?: string;
+  business_phone?: string;
 }
 
 export default function SettingsClient({ initialSettings }: { initialSettings: SiteSettings }) {

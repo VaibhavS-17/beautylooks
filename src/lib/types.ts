@@ -9,8 +9,10 @@ export interface Product {
   salePrice: number | null;
   categoryId: string;
   category: string;
+  categorySlug?: string;
   brandId: string;
   brand: string;
+  brandSlug?: string;
   skinType: 'all' | 'oily' | 'dry' | 'combination' | 'sensitive';
   stockQuantity: number;
   isFeatured: boolean;
@@ -21,8 +23,13 @@ export interface Product {
   badge?: 'new' | 'bestseller' | 'sale';
   ingredients?: string;
   features?: string[];
-  benefits?: string[];
+  benefits?: string[] | string;
   howToUse?: string;
+  sku?: string | null;
+  gtin?: string | null;
+  imageAlts?: string[];
+  metaTitle?: string | null;
+  metaDescription?: string | null;
   faqs?: { question: string; answer: string }[] | Record<string, unknown> | null;
 }
 

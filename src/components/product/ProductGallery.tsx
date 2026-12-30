@@ -6,12 +6,13 @@ import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 interface ProductGalleryProps {
   images?: string[];
+  imageAlts?: string[];
   name: string;
   badge?: string | null;
   fallbackImage: string;
 }
 
-export function ProductGallery({ images = [], name, badge, fallbackImage }: ProductGalleryProps) {
+export function ProductGallery({ images = [], imageAlts = [], name, badge, fallbackImage }: ProductGalleryProps) {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
@@ -30,7 +31,7 @@ export function ProductGallery({ images = [], name, badge, fallbackImage }: Prod
         >
           <Image
             src={img}
-            alt={`${name} view ${idx + 1}`}
+            alt={imageAlts[idx]?.trim() || `${name} view ${idx + 1}`}
             fill
             sizes="(max-width: 1024px) 100vw, 50vw"
             className="object-cover transition-transform duration-300 ease-out motion-safe:sm:group-hover:scale-105"

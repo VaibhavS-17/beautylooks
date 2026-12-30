@@ -1,10 +1,12 @@
 import { createPublicClient } from '@/lib/supabase/public';
 import WishlistClient from './WishlistClient';
 import { Metadata } from 'next';
+import { NO_INDEX_METADATA } from '@/lib/seo';
 
 export const metadata: Metadata = {
-  title: "Wishlist | Beauty Looks Mumbai",
-  description: "View your saved products.",
+  title: 'Wishlist',
+  description: 'View your saved products.',
+  ...NO_INDEX_METADATA,
 };
 
 export const revalidate = 3600;

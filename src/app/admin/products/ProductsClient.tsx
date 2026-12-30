@@ -23,6 +23,14 @@ interface AdminProduct {
   brand: string;
   category: string;
   faqs: Array<{ question: string; answer: string }>;
+  metaTitle?: string | null;
+  metaDescription?: string | null;
+  sku?: string | null;
+  gtin?: string | null;
+  imageAlts?: string[];
+  ingredients?: string | null;
+  howToUse?: string | null;
+  benefits?: string | null;
 }
 
 interface CategoryItem {

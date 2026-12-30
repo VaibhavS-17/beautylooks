@@ -17,11 +17,13 @@ export default function NavLinks({ links, isTransparent }: { links: NavLinkProps
     <div className="hidden md:flex absolute left-1/2 transform -translate-x-1/2 items-center justify-center gap-6 lg:gap-10">
       {links.map((link) => {
         const [linkPath, linkQuery] = link.href.split('?');
-        const isActive = pathname === linkPath && (
-          !linkQuery 
-            ? !searchParams.get('category') 
-            : searchParams.get('category') === new URLSearchParams(linkQuery).get('category')
-        );
+        const isActive =
+          (linkQuery
+            ? pathname === linkPath &&
+              searchParams.get('category') === new URLSearchParams(linkQuery).get('category')
+            : linkPath === '/products'
+              ? pathname === '/products' && !searchParams.get('category')
+              : pathname === linkPath || pathname.startsWith(`${linkPath}/`));
         
         return (
           <Link

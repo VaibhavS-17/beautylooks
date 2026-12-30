@@ -15,6 +15,11 @@ interface SettingsTabProps {
     hero_button_text: string;
     hero_button_link: string;
     common_faqs?: Array<{ question: string; answer: string }>;
+    social_instagram?: string;
+    social_facebook?: string;
+    social_youtube?: string;
+    business_address?: string;
+    business_phone?: string;
   };
   handleSettingsSubmit: (e: React.FormEvent<HTMLFormElement>) => Promise<void>;
   loading: boolean;
@@ -132,6 +137,85 @@ export default function SettingsTab({
               maxSizeMB={50}
             />
             <input type="hidden" name="heroVideoUrl" value={uploadedHeroVideo} />
+          </div>
+        </div>
+
+        {/* SEO Business & Social Profiles (Powers Google OnlineStore Schema) */}
+        <div className="pt-6 border-t border-[#EFECE6] space-y-4">
+          <div>
+            <h3 className="text-sm font-bold text-[#1C1917] uppercase tracking-wider">
+              Store Contact &amp; Social Profiles (SEO)
+            </h3>
+            <p className="text-xs text-[#8A8177] mt-0.5">
+              Optional — helps Google verify your brand, maps location, and official social pages.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex flex-col md:col-span-2">
+              <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                Business Street Address (Mumbai 400080)
+              </label>
+              <input
+                type="text"
+                name="businessAddress"
+                defaultValue={siteSettings.business_address || ''}
+                placeholder="e.g. Shop 12, Mulund West, Mumbai"
+                className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                Public Business Phone
+              </label>
+              <input
+                type="text"
+                name="businessPhone"
+                defaultValue={siteSettings.business_phone || ''}
+                placeholder="e.g. +91 88796 55807"
+                className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                Instagram URL
+              </label>
+              <input
+                type="url"
+                name="socialInstagram"
+                defaultValue={siteSettings.social_instagram || ''}
+                placeholder="https://instagram.com/..."
+                className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                Facebook URL
+              </label>
+              <input
+                type="url"
+                name="socialFacebook"
+                defaultValue={siteSettings.social_facebook || ''}
+                placeholder="https://facebook.com/..."
+                className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                YouTube URL
+              </label>
+              <input
+                type="url"
+                name="socialYoutube"
+                defaultValue={siteSettings.social_youtube || ''}
+                placeholder="https://youtube.com/@..."
+                className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+              />
+            </div>
           </div>
         </div>
 

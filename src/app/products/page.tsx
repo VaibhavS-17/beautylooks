@@ -1,11 +1,19 @@
 import { createPublicClient } from '@/lib/supabase/public';
 import ProductsClient from './ProductsClient';
 import { Metadata } from 'next';
+import { JsonLd } from '@/components/shared/JsonLd';
+import {
+  buildPageMetadata,
+  buildBreadcrumbJsonLd,
+  buildCollectionPageJsonLd,
+} from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: "Shop All Products | Beauty Looks Mumbai",
-  description: "Browse our collection of premium beauty products.",
-};
+export const metadata: Metadata = buildPageMetadata({
+  title: 'Shop Skincare, Facial Kits & Cosmetics Online in India',
+  description:
+    'Browse 100% genuine facial kits, serums, face masks, cleansers, and cosmetics at Beauty Looks Mumbai. Filter by category, brand, and skin type with fast delivery across India.',
+  path: '/products',
+});
 
 export const revalidate = 3600;
 
@@ -95,10 +103,26 @@ export default async function ProductsPage() {
   }));
 
   return (
-    <ProductsClient 
-      products={mappedProducts as any} 
-      allCategories={mappedCategories as any} 
-      allBrands={mappedBrands as any} 
-    />
+    <>
+      <JsonLd
+        data={buildCollectionPageJsonLd({
+          name: 'Shop All Products',
+          description:
+            '100% genuine facial kits, serums, face masks, cleansers, and cosmetics delivered across Mumbai and India.',
+          path: '/products',
+        })}
+      />
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: 'Home', path: '/' },
+          { name: 'Shop', path: '/products' },
+        ])}
+      />
+      <ProductsClient 
+        products={mappedProducts as any} 
+        allCategories={mappedCategories as any} 
+        allBrands={mappedBrands as any} 
+      />
+    </>
   );
 }

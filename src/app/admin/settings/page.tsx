@@ -27,6 +27,11 @@ export default async function AdminSettingsPage() {
     hero_button_text: siteSettingsData.hero_button_text || 'SHOP NOW',
     hero_button_link: siteSettingsData.hero_button_link || '/products',
     common_faqs: siteSettingsData.common_faqs || [],
+    social_instagram: siteSettingsData.social_instagram || '',
+    social_facebook: siteSettingsData.social_facebook || '',
+    social_youtube: siteSettingsData.social_youtube || '',
+    business_address: siteSettingsData.business_address || '',
+    business_phone: siteSettingsData.business_phone || '',
   } : {
     hero_title: 'Beauty Looks Mumbai',
     hero_subtitle: 'GENUINE • SIMPLE • AFFORDABLE',
@@ -37,6 +42,11 @@ export default async function AdminSettingsPage() {
     hero_button_text: 'SHOP NOW',
     hero_button_link: '/products',
     common_faqs: [],
+    social_instagram: '',
+    social_facebook: '',
+    social_youtube: '',
+    business_address: '',
+    business_phone: '',
   };
 
   return <SettingsClient initialSettings={mappedSettings} />;

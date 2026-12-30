@@ -11,6 +11,9 @@ interface CategoryItem {
   slug: string;
   description: string | null;
   image_url: string | null;
+  seo_intro?: string | null;
+  meta_title?: string | null;
+  meta_description?: string | null;
 }
 
 export default function CategoriesClient({ initialCategories }: { initialCategories: CategoryItem[] }) {
