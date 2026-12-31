@@ -36,7 +36,7 @@ Big ecommerce stores don't use magic — they do these **6 things consistently**
 | Decision | What We Chose |
 | --- | --- |
 | **Target Audience** | **Pan-India** shoppers with a strong **Mumbai local boost** (warehouse pincode `400080`) |
-| **Live Domain** | `https://beautylooksmumbai.com` (controlled by `NEXT_PUBLIC_APP_URL`) |
+| **Live Domain** | `https://beautylooksmumbai.in` (controlled by `NEXT_PUBLIC_APP_URL`) |
 | **Store "Aisle" Pages** | Dedicated pages for **Categories**, **Brands**, and **Skin Types** (Phase 2) |
 | **Admin SEO Editing** | Smart automatic defaults + optional Admin boxes (title, description, alt text, FAQ, SKU/GTIN) with live Google preview (Phase 3) |
 | **Discovery Channels** | Google Search + Rich Results Schema + Google Shopping XML feed + AI Search (`llms.txt`) + rich WhatsApp/social previews (Phases 1 & 4) |

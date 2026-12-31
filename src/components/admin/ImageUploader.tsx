@@ -60,8 +60,8 @@ export default function ImageUploader({ label, folder, currentValue, onChange, r
 
       setPreview(publicUrl);
       onChange(publicUrl);
-    } catch (err: any) {
-      alert(`Upload failed: ${err.message}`);
+    } catch {
+      alert('Upload failed. Please verify the file type and size and try again.');
     } finally {
       setUploading(false);
     }

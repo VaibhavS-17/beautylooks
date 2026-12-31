@@ -38,7 +38,7 @@ export function ProductPurchasePanel({
 
   const productWhatsAppUrl = useMemo(() => {
     const price = formatInr(product.salePrice ?? product.price);
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://beautylooksmumbai.com';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://beautylooksmumbai.in';
     const url = `${origin}/products/${product.slug}`;
     return buildWaMeUrl(
       supportNumber,

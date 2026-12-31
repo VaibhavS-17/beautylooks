@@ -92,13 +92,13 @@ export async function subscribeRestockNotification({
       if (error.code === '23505') {
         return { success: true };
       }
-      console.error('Restock notification subscription error:', error);
+      console.error('Restock notification subscription error:', error.code || error.message);
       return { success: false, error: 'Failed to subscribe. Please try again.' };
     }
 
     return { success: true };
   } catch (err) {
-    console.error('Unexpected error in subscribeRestockNotification:', err);
+    console.error('Unexpected error in subscribeRestockNotification:', err instanceof Error ? err.message : 'Unknown error');
     return { success: false, error: 'An unexpected error occurred.' };
   }
 }

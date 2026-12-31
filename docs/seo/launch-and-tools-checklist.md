@@ -1,6 +1,6 @@
 # Free Google Setup & Launch Checklist
 
-You can do all of this for **₹0** once your site is live on `https://beautylooksmumbai.com`. No paid SEO tools required to start!
+You can do all of this for **₹0** once your site is live on `https://beautylooksmumbai.in`. No paid SEO tools required to start!
 
 ---
 
@@ -9,7 +9,7 @@ You can do all of this for **₹0** once your site is live on `https://beautyloo
 Think of this as your direct line to Google.
 
 1. Go to https://search.google.com/search-console
-2. Click **Add property** → choose **URL prefix** → enter `https://beautylooksmumbai.com`.
+2. Click **Add property** → choose **URL prefix** → enter `https://beautylooksmumbai.in`.
 3. Under **Other verification methods**, pick **HTML tag**.
 4. Copy **only** the code inside `content="..."` (not the whole `<meta>` tag).
 5. Add it to Vercel Environment Variables (and `.env.local`):
@@ -40,7 +40,7 @@ Shows your store on **Google Maps** and local searches like *"beauty store near 
 
 1. Go to https://www.google.com/business/
 2. Create/claim **Beauty Looks Mumbai** (category: *Cosmetics store* or *Beauty supply store*).
-3. Add your exact Mumbai address/service area, phone/WhatsApp number, website URL (`https://beautylooksmumbai.com`), and opening hours.
+3. Add your exact Mumbai address/service area, phone/WhatsApp number, website URL (`https://beautylooksmumbai.in`), and opening hours.
 4. Upload 5–10 real photos of products/packaging (builds massive trust!).
 5. After every happy delivered order, WhatsApp customers a polite link asking for an **honest Google review**.
 
@@ -49,7 +49,7 @@ Shows your store on **Google Maps** and local searches like *"beauty store near 
 ## 4. Google Analytics 4 / GA4 (Track Real ₹ Sales from Google — Ready!)
 
 1. Go to https://analytics.google.com/ → create a free account & property.
-2. Add a **Web stream** for `https://beautylooksmumbai.com`.
+2. Add a **Web stream** for `https://beautylooksmumbai.in`.
 3. Copy your **Measurement ID** (looks like `G-XXXXXXXXXX`).
 4. Add it to Vercel Environment Variables (and `.env.local`), then redeploy:
    ```env
@@ -63,9 +63,9 @@ Shows your store on **Google Maps** and local searches like *"beauty store near 
 
 Your live product feed is ready at `/feeds/google-merchant.xml`:
 1. Go to https://merchants.google.com/ → create a free account.
-2. Verify & claim `https://beautylooksmumbai.com`.
+2. Verify & claim `https://beautylooksmumbai.in`.
 3. Set up **Shipping** (India, free over ₹499, ₹49 below) and **Returns** (7 days unopened).
-4. Add your product feed URL: `https://beautylooksmumbai.com/feeds/google-merchant.xml`.
+4. Add your product feed URL: `https://beautylooksmumbai.in/feeds/google-merchant.xml`.
 5. Set it to auto-fetch daily. Turn on **Free product listings**.
 
 ---

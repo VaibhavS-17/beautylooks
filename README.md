@@ -166,7 +166,7 @@ Configure these in `.env.local` (and in your hosting provider for production):
 
 - **Phone:** [8879655807](tel:+918879655807)
 - **WhatsApp:** [Chat with us](https://wa.me/918879655807)
-- **Email:** hello@beautylooksmumbai.com
+- **Email:** hello@beautylooksmumbai.in
 - **Instagram:** [@beauty.looks.mumbai](https://instagram.com/beauty.looks.mumbai)
 
 ## License

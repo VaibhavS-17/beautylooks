@@ -12,7 +12,7 @@ interface SeoEditorCardProps {
   children?: React.ReactNode;
 }
 
-const DOMAIN_LABEL = 'beautylooksmumbai.com';
+const DOMAIN_LABEL = 'beautylooksmumbai.in';
 const TITLE_RECOMMENDED_MAX = 60;
 const DESC_RECOMMENDED_MAX = 155;
 

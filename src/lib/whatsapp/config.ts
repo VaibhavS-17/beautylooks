@@ -72,7 +72,7 @@ export function getEnvStatus() {
 }
 
 export function getAppBaseUrl(): string {
-  const url = process.env.NEXT_PUBLIC_APP_URL?.trim() || 'https://beautylooksmumbai.com';
+  const url = process.env.NEXT_PUBLIC_APP_URL?.trim() || 'https://beautylooksmumbai.in';
   return url.replace(/\/+$/, '');
 }
 

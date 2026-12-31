@@ -67,7 +67,7 @@ export default function ContactPage() {
               </div>
               <h3 className="text-sm font-bold text-text-main mb-1">Email Support</h3>
               <p className="text-xs text-text-muted font-light leading-relaxed">
-                support@beautylooksmumbai.com<br />orders@beautylooksmumbai.com
+                support@beautylooksmumbai.in<br />orders@beautylooksmumbai.in
               </p>
             </div>
 

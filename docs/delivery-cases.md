@@ -159,7 +159,7 @@ flowchart LR
 | `DC-RET-02` | P1 | 7-day unopened return eligibility check | Delivered order within 7 days, product unopened & seal intact | Review `/shipping` & `/returns` criteria and submit support inquiry via `/contact` or WhatsApp support. | Policy clearly confirms eligibility for unopened/unused items in original packaging within **7 days** of delivery. | Verify `contact_messages` logs return request for admin follow-up. | [ ] |
 | `DC-RET-03` | P1 | 48-hour transit-damaged / wrong item policy | Order delivered < 48 hours ago | Check `/shipping` returns section. | Clearly instructs customer to notify within **48 hours** with packaging photos for expedited replacement. | N/A | [ ] |
 | `DC-RET-04` | P1 | Hygiene exclusion for opened/sampled cosmetics | Delivered opened skincare/cosmetic item | Check `/shipping` & `/returns` non-returnable policy. | Both pages clearly state opened skincare / used cosmetics / clearance items cannot be returned due to hygiene regulations. | N/A | [ ] |
-| `DC-RET-05` | P2 | Refund timeline & original-method policy | Return approved after inspection | Check `/shipping` & `/returns` refund wording. | Both pages state prepaid refunds return to original payment method within **5–7 business days** after quality inspection. | Support contact `hello@beautylooksmumbai.com` displayed on `/returns`. | [ ] |
+| `DC-RET-05` | P2 | Refund timeline & original-method policy | Return approved after inspection | Check `/shipping` & `/returns` refund wording. | Both pages state prepaid refunds return to original payment method within **5–7 business days** after quality inspection. | Support contact `hello@beautylooksmumbai.in` displayed on `/returns`. | [ ] |
 
 ---
 

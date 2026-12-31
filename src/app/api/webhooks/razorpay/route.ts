@@ -81,14 +81,25 @@ export async function POST(req: Request) {
       if (razorpayOrderId) {
         const supabase = createAdminClient();
 
-        // Fetch current status to log anomalies if payment arrives for cancelled/failed order
+        // Fetch current status and expected total to verify paid amount and log anomalies
         const { data: existingOrder } = await supabase
           .from('orders')
-          .select('id, status')
+          .select('id, status, total_amount')
           .eq('razorpay_order_id', razorpayOrderId)
           .maybeSingle();
 
         if (existingOrder && existingOrder.status === 'pending') {
+          const paidPaise = Number(
+            payload.payload?.payment?.entity?.amount ??
+              payload.payload?.order?.entity?.amount_paid ??
+              -1
+          );
+          const expectedPaise = Math.round(Number(existingOrder.total_amount) * 100);
+          if (!Number.isFinite(paidPaise) || paidPaise !== expectedPaise) {
+            console.error('[Razorpay Webhook] Amount mismatch for order:', existingOrder.id);
+            return NextResponse.json({ error: 'Amount mismatch' }, { status: 400 });
+          }
+
           const { data: confirmedOrder } = await supabase
             .from('orders')
             .update({

@@ -32,7 +32,7 @@ Add these to `.env.local` (and Vercel Project Settings) whenever you're ready:
 
 ```env
 # Live canonical domain (no trailing slash)
-NEXT_PUBLIC_APP_URL=https://beautylooksmumbai.com
+NEXT_PUBLIC_APP_URL=https://beautylooksmumbai.in
 
 # Optional: Search Console & Bing verification codes (content="..." value only)
 NEXT_PUBLIC_GSC_VERIFICATION=
@@ -93,8 +93,8 @@ Now:
 ## How to Test Your SEO After Deploying
 
 1. **Check `robots.txt` & `sitemap.xml`:**
-   - Open `https://beautylooksmumbai.com/robots.txt` — must show `Allow: /` and `Sitemap:` (NOT a login page!).
-   - Open `https://beautylooksmumbai.com/sitemap.xml` — must show valid XML with your products, categories, and blogs.
+   - Open `https://beautylooksmumbai.in/robots.txt` — must show `Allow: /` and `Sitemap:` (NOT a login page!).
+   - Open `https://beautylooksmumbai.in/sitemap.xml` — must show valid XML with your products, categories, and blogs.
 2. **Test Rich Results (stars, price, FAQs):**
    - Go to https://search.google.com/test/rich-results
    - Paste any product URL, blog URL, and `/faq` URL.

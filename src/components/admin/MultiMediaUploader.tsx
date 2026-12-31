@@ -80,8 +80,8 @@ export default function MultiMediaUploader({
           });
 
         if (uploadError) {
-          console.error('Supabase upload error:', uploadError);
-          alert(`Failed to upload ${file.name}: ${uploadError.message}`);
+          console.error('Supabase upload error:', uploadError.message);
+          alert(`Failed to upload ${file.name}. Please try again.`);
           continue;
         }
 
@@ -93,8 +93,8 @@ export default function MultiMediaUploader({
       }
 
       onChange(uploadedUrls);
-    } catch (err: any) {
-      alert(`Upload error: ${err.message}`);
+    } catch {
+      alert('Upload failed. Please try again.');
     } finally {
       setUploading(false);
       setUploadProgress('');

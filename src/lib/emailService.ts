@@ -1,5 +1,7 @@
 'use server';
 
+import 'server-only';
+
 import { Resend } from 'resend';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -10,7 +12,7 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 
 const BATCH_SIZE = 50; // Resend batch limit per call
 const MAX_RETRIES = 3;
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://beautylooksmumbai.com';
+const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://beautylooksmumbai.in').replace(/\/+$/, '');
 const FROM_EMAIL = process.env.FROM_EMAIL || 'Beauty Looks <onboarding@resend.dev>';
 
 // ─────────────────────────────────────────────────────────────

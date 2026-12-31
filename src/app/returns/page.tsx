@@ -26,7 +26,7 @@ export default function ReturnsPage() {
           <p>Certain types of items cannot be returned due to hygiene reasons, including opened skincare products, used cosmetics, and clearance items.</p>
 
           <h2>Need Help?</h2>
-          <p>Contact our support team at hello@beautylooksmumbai.com for assistance with your return.</p>
+          <p>Contact our support team at hello@beautylooksmumbai.in for assistance with your return.</p>
         </div>
       </div>
     </div>

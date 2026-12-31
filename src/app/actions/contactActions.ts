@@ -62,20 +62,20 @@ export async function submitContactForm(formData: {
       .single();
 
     if (error) {
-      console.error('Error submitting contact form:', error);
+      console.error('Error submitting contact form:', error.code || error.message);
       return { success: false, error: 'Failed to submit message. Please try again later.' };
     }
 
     if (inserted?.id) {
       await notifyAdminNewContact(inserted.id).catch((err) =>
-        console.error('[WhatsApp] submitContactForm alert error:', err)
+        console.error('[WhatsApp] submitContactForm alert error:', err instanceof Error ? err.message : 'Unknown error')
       );
     }
 
     revalidatePath('/admin');
     return { success: true };
-  } catch (err: any) {
-    console.error('Exception in submitContactForm:', err);
+  } catch (err: unknown) {
+    console.error('Exception in submitContactForm:', err instanceof Error ? err.message : 'Unknown error');
     return { success: false, error: 'An unexpected error occurred.' };
   }
 }
@@ -110,14 +110,14 @@ export async function updateMessageStatus(id: string, status: 'unread' | 'read' 
       .eq('id', parsed.data.id);
 
     if (error) {
-      console.error('Error updating message status:', error);
+      console.error('Error updating message status:', error.code || error.message);
       return { success: false, error: 'Failed to update status.' };
     }
     
     revalidatePath('/admin');
     return { success: true };
-  } catch (err: any) {
-    console.error('Exception in updateMessageStatus:', err);
+  } catch (err: unknown) {
+    console.error('Exception in updateMessageStatus:', err instanceof Error ? err.message : 'Unknown error');
     return { success: false, error: 'An unexpected error occurred.' };
   }
 }

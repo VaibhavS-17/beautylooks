@@ -462,7 +462,7 @@ export async function createShipmentForOrder(
   const fullName = String(addr.fullName || addr.full_name || 'Customer').trim();
   const { firstName, lastName } = splitFullName(fullName);
   const phone = normalizeTenDigitPhone(addr.phone);
-  const email = String(addr.email || 'orders@beautylooksmumbai.com').trim();
+  const email = String(addr.email || 'orders@beautylooksmumbai.in').trim();
   const line1 = String(addr.addressLine1 || addr.line1 || '').trim();
   const line2 = String(addr.addressLine2 || addr.line2 || '').trim();
   const city = String(addr.city || '').trim();

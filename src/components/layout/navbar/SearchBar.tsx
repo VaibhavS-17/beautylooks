@@ -49,14 +49,27 @@ export default function SearchBar({ isOpen, onClose }: SearchBarProps) {
       try {
         const supabase = createClient();
 
+        // Sanitize search input to prevent PostgREST filter injection
+        const safeTerm = term.replace(/[,()*%_\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+        if (!safeTerm) {
+          if (isMounted) {
+            setSearchResults({ brands: [], products: [] });
+            setIsSearching(false);
+          }
+          return;
+        }
+
         // 1. Search brands with ilike
         const { data: brands } = await supabase
           .from('brands')
           .select('id, name, slug, logo_url')
-          .ilike('name', `%${term}%`)
+          .ilike('name', `%${safeTerm}%`)
           .limit(4);
 
-        const brandIds = brands?.map((b: any) => b.id) || [];
+        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const brandIds = (brands || [])
+          .map((b: any) => String(b.id))
+          .filter((id: string) => uuidPattern.test(id));
 
         // 2. Search products matching name, description, or matched brand
         let productQuery = supabase
@@ -64,13 +77,11 @@ export default function SearchBar({ isOpen, onClose }: SearchBarProps) {
           .select('id, name, slug, price, sale_price, images, brand_id, brands(name)')
           .eq('is_active', true);
 
+        const filters = [`name.ilike.%${safeTerm}%`, `description.ilike.%${safeTerm}%`];
         if (brandIds.length > 0) {
-          productQuery = productQuery.or(
-            `name.ilike.%${term}%,description.ilike.%${term}%,brand_id.in.(${brandIds.join(',')})`
-          );
-        } else {
-          productQuery = productQuery.or(`name.ilike.%${term}%,description.ilike.%${term}%`);
+          filters.push(`brand_id.in.(${brandIds.join(',')})`);
         }
+        productQuery = productQuery.or(filters.join(','));
 
         const { data: products, error } = await productQuery.limit(8);
 

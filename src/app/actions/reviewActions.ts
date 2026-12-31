@@ -204,13 +204,13 @@ export async function incrementHelpfulCount(reviewId: string) {
     });
 
     if (error) {
-      console.error('Increment helpful count error:', error);
+      console.error('Increment helpful count error:', error.code || error.message);
       return { error: 'Failed to record your vote. Please try again.' };
     }
 
     return { success: true };
   } catch (err: unknown) {
-    console.error('Increment helpful count exception:', err);
+    console.error('Increment helpful count exception:', err instanceof Error ? err.message : 'Unknown error');
     return { error: 'An unexpected error occurred. Please try again.' };
   }
 }

@@ -23,6 +23,18 @@ async function handleAbandonedCartCron(req: Request) {
   }
 
   try {
+    const supabase = createAdminClient();
+
+    // Opportunistically prune stale rate_limits rows (>24h old)
+    const rateLimitCutoffIso = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+    const { error: cleanupErr } = await supabase
+      .from('rate_limits')
+      .delete()
+      .lt('last_reset', rateLimitCutoffIso);
+    if (cleanupErr) {
+      console.warn('[Cron] Failed to prune stale rate_limits:', cleanupErr.message);
+    }
+
     const settings = await getWhatsAppSettings();
     if (!settings.is_enabled || !settings.notify_abandoned_cart) {
       return NextResponse.json({
@@ -35,7 +47,6 @@ async function handleAbandonedCartCron(req: Request) {
     const delayMinutes = Math.max(15, Number(settings.abandoned_cart_delay_minutes || 60));
     const cutoffIso = new Date(Date.now() - delayMinutes * 60_000).toISOString();
 
-    const supabase = createAdminClient();
     const { data: leads, error } = await supabase
       .from('abandoned_cart_leads')
       .select('id')

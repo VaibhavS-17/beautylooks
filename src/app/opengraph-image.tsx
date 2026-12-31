@@ -108,7 +108,7 @@ export default function OpenGraphImage() {
             <span>•</span>
             <span>Mumbai &amp; Pan-India Shipping</span>
           </div>
-          <span style={{ color: '#C9A94E', fontWeight: 700 }}>beautylooksmumbai.com</span>
+          <span style={{ color: '#C9A94E', fontWeight: 700 }}>beautylooksmumbai.in</span>
         </div>
       </div>
     ),

@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { trackOrderShipment } from '@/lib/shipping/service';
+
+const uuidSchema = z.string().uuid();
 
 export async function GET(
   req: Request,
@@ -8,6 +11,11 @@ export async function GET(
 ) {
   try {
     const { orderId } = await context.params;
+    const parsedId = uuidSchema.safeParse(orderId);
+    if (!parsedId.success) {
+      return NextResponse.json({ error: 'Invalid order ID' }, { status: 400 });
+    }
+
     const supabase = await createClient();
     const {
       data: { user },
@@ -20,7 +28,7 @@ export async function GET(
     const { data: order } = await supabase
       .from('orders')
       .select('id, user_id')
-      .eq('id', orderId)
+      .eq('id', parsedId.data)
       .maybeSingle();
 
     if (!order) {

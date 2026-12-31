@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 
-const RAW_SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://beautylooksmumbai.com';
+const RAW_SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://beautylooksmumbai.in';
 export const SITE_URL = RAW_SITE_URL.replace(/\/+$/, '');
 export const SITE_NAME = 'Beauty Looks Mumbai';
 export const DEFAULT_OG_IMAGE = '/opengraph-image';
 export const DEFAULT_LOGO_PATH = '/images/brand/logo.png';
-export const STORE_EMAIL = 'hello@beautylooksmumbai.com';
+export const STORE_EMAIL = 'hello@beautylooksmumbai.in';
 export const STORE_PINCODE = process.env.SHIPROCKET_PICKUP_POSTCODE || '400080';
 export const FREE_SHIPPING_THRESHOLD = 499;
 export const FLAT_SHIPPING_FEE = 49;

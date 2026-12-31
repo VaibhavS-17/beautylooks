@@ -101,7 +101,7 @@ export default function WhatsAppClient({
   const [testTo, setTestTo] = useState('');
   const [testMode, setTestMode] = useState<'hello_world' | 'template' | 'text'>('hello_world');
   const [testTemplateName, setTestTemplateName] = useState('bl_order_confirmed');
-  const [testParamsInput, setTestParamsInput] = useState('Priya, TEST1234, ₹999, https://beautylooksmumbai.com');
+  const [testParamsInput, setTestParamsInput] = useState('Priya, TEST1234, ₹999, https://beautylooksmumbai.in');
   const [testText, setTestText] = useState('Hello from Beauty Looks Mumbai!');
   const [testSending, setTestSending] = useState(false);
   const [testResult, setTestResult] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);

@@ -63,11 +63,11 @@ export default function LoginPage() {
       });
 
       if (error) {
-        setError(error.message);
+        setError('Unable to sign in with Google. Please try again.');
       }
-    } catch (err: any) {
-      console.error('Google OAuth Error:', err);
-      setError(err?.message || 'Failed to initialize Google login. Please check configuration.');
+    } catch {
+      console.error('Google OAuth Error');
+      setError('Failed to initialize Google login. Please try again.');
     } finally {
       setGoogleLoading(false);
     }

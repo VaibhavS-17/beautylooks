@@ -161,7 +161,10 @@ export async function updateWhatsAppSettings(payload: Partial<WhatsAppSettings> 
   ]);
 
   if (siteRes.error || waRes.error) {
-    console.error('[WhatsApp] Settings update failed:', siteRes.error || waRes.error);
+    console.error(
+      '[WhatsApp] Settings update failed:',
+      siteRes.error?.code || siteRes.error?.message || waRes.error?.code || waRes.error?.message
+    );
     return { error: 'Failed to save WhatsApp settings. Make sure migration 020 has been applied.' };
   }
 

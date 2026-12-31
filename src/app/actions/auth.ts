@@ -150,7 +150,7 @@ export async function requestPasswordReset(formData: FormData) {
     return { error: 'Too many reset requests. Please try again in a minute.' };
   }
 
-  const origin = process.env.NEXT_PUBLIC_APP_URL || 'https://beautylooks.vercel.app';
+  const origin = (process.env.NEXT_PUBLIC_APP_URL || 'https://beautylooksmumbai.in').replace(/\/+$/, '');
 
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
