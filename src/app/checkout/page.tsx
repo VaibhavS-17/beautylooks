@@ -1144,8 +1144,8 @@ function CheckoutContent() {
             </div>
 
             {/* Right Summary Column */}
-            <div ref={orderReviewRef} className="lg:col-span-4 sticky top-32 space-y-6">
-              <div className="bg-secondary/80 p-8 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-border backdrop-blur-md">
+            <div ref={orderReviewRef} className="lg:col-span-4 lg:sticky lg:top-32 space-y-6">
+              <div className="bg-secondary/80 p-5 sm:p-8 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-border backdrop-blur-md">
                 <h3 className="font-display text-xl text-text-main border-b border-border pb-4 mb-6">Order Review</h3>
                 <div className="divide-y divide-border max-h-96 overflow-y-auto no-scrollbar mb-8">
                   {checkoutItems.map((item) => {
@@ -1239,31 +1239,31 @@ function CheckoutContent() {
                 </div>
                 
                 {/* Apply Coupon Section */}
-                <div className="border-t border-border pt-6">
+                <div className="border-t border-border pt-6 mt-6">
                   <h4 className="text-sm font-semibold text-text-main mb-3">Apply Coupon</h4>
                   {appliedDiscount ? (
-                    <div className="flex items-center justify-between bg-green-50/50 border border-green-200 p-3 rounded-xl">
-                      <div className="flex items-center space-x-2 text-green-700">
-                        <CheckCircle2 size={16} />
-                        <span className="text-sm font-medium">{appliedDiscount.code} applied</span>
+                    <div className="flex items-center justify-between gap-2 bg-green-50/50 border border-green-200 p-3 rounded-xl">
+                      <div className="flex items-center gap-2 min-w-0 text-green-700">
+                        <CheckCircle2 size={16} className="shrink-0" />
+                        <span className="text-sm font-medium truncate">{appliedDiscount.code} applied</span>
                       </div>
-                      <button type="button" onClick={removeDiscount} className="text-xs text-red-500 hover:text-red-600 font-medium">Remove</button>
+                      <button type="button" onClick={removeDiscount} className="shrink-0 text-xs text-red-500 hover:text-red-600 font-medium">Remove</button>
                     </div>
                   ) : (
                     <div>
-                      <div className="flex space-x-2">
+                      <div className="flex items-center gap-2">
                         <input
                           type="text"
                           value={discountCodeInput}
                           onChange={(e) => setDiscountCodeInput(e.target.value.toUpperCase())}
                           placeholder="Enter code"
-                          className="flex-1 input-field uppercase py-2.5 text-sm"
+                          className="flex-1 w-full min-w-0 h-11 appearance-none bg-white border border-border rounded-xl px-3.5 sm:px-4 text-sm text-text-main placeholder:text-text-muted/60 placeholder:normal-case uppercase tracking-wide focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent shadow-xs transition-colors"
                         />
                         <button
                           type="button"
                           onClick={handleApplyDiscount}
                           disabled={isApplyingDiscount || !discountCodeInput.trim()}
-                          className="btn-secondary px-4 py-2.5 text-sm whitespace-nowrap disabled:opacity-50"
+                          className="btn-secondary shrink-0 h-11 px-4 sm:px-5 py-0 text-xs whitespace-nowrap disabled:opacity-50"
                         >
                           {isApplyingDiscount ? '...' : 'Apply'}
                         </button>
