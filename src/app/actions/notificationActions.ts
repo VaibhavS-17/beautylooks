@@ -1,7 +1,7 @@
 'use server';
 
 import { createAdminClient } from '@/lib/supabase/admin';
-import { rateLimit } from '@/lib/rate-limit';
+import { getClientIp, rateLimit } from '@/lib/rate-limit';
 import { z } from 'zod';
 
 import { normalizeIndianPhone } from '@/lib/whatsapp/phone';
@@ -42,8 +42,14 @@ export async function subscribeRestockNotification({
     const supabase = createAdminClient();
     const normalizedEmail = parsed.data.email.toLowerCase().trim();
 
-    const rl = await rateLimit('restock:' + normalizedEmail, 5, 60_000);
-    if (!rl.success) return { success: false, error: 'Too many requests. Please try again later.' };
+    const ip = await getClientIp();
+    const [ipRl, emailRl] = await Promise.all([
+      rateLimit(`restock:ip:${ip}`, 10, 60_000, { failClosed: true }),
+      rateLimit(`restock:email:${ip}:${normalizedEmail}`, 5, 60_000, { failClosed: true }),
+    ]);
+    if (!ipRl.success || !emailRl.success) {
+      return { success: false, error: 'Too many requests. Please try again later.' };
+    }
 
     // Check for existing active (pending) subscription
     const { data: existing } = await supabase

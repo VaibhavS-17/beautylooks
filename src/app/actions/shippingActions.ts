@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getShippingSettings, getShippingEnvStatus, isShiprocketConfigured, normalizePincodeList } from '@/lib/shipping/config';
@@ -44,40 +45,47 @@ export async function getAdminShippingSettingsAction() {
   };
 }
 
+const shippingSettingsSchema = z.object({
+  is_enabled: z.boolean().optional(),
+  dry_run_mode: z.boolean().optional(),
+  pickup_location: z.string().trim().min(1).max(100).optional(),
+  pickup_postcode: z.string().max(12).optional().nullable(),
+  default_weight_kg: z.number().finite().positive().max(50).optional(),
+  default_length_cm: z.number().finite().positive().max(300).optional(),
+  default_breadth_cm: z.number().finite().positive().max(300).optional(),
+  default_height_cm: z.number().finite().positive().max(300).optional(),
+  self_fulfil_pincodes: z.array(z.string().max(12)).max(2000).optional(),
+  self_fulfil_eta: z.string().trim().min(1).max(60).optional(),
+});
+
 export async function updateShippingSettingsAction(input: Partial<ShippingSettings>) {
   await assertAdmin();
+  const parsed = shippingSettingsSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message || 'Invalid shipping settings.' };
+  }
+
   const supabase = createAdminClient();
+  const dataIn = parsed.data;
 
   const patch: Record<string, unknown> = {
     updated_at: new Date().toISOString(),
   };
-  if (typeof input.is_enabled === 'boolean') patch.is_enabled = input.is_enabled;
-  if (typeof input.dry_run_mode === 'boolean') patch.dry_run_mode = input.dry_run_mode;
-  if (typeof input.pickup_location === 'string' && input.pickup_location.trim()) {
-    patch.pickup_location = input.pickup_location.trim().slice(0, 100);
-  }
-  if (typeof input.pickup_postcode === 'string') {
-    const pc = input.pickup_postcode.replace(/\D/g, '').slice(0, 6);
+  if (typeof dataIn.is_enabled === 'boolean') patch.is_enabled = dataIn.is_enabled;
+  if (typeof dataIn.dry_run_mode === 'boolean') patch.dry_run_mode = dataIn.dry_run_mode;
+  if (dataIn.pickup_location) patch.pickup_location = dataIn.pickup_location;
+  if (typeof dataIn.pickup_postcode === 'string') {
+    const pc = dataIn.pickup_postcode.replace(/\D/g, '').slice(0, 6);
     patch.pickup_postcode = pc.length === 6 ? pc : null;
   }
-  if (typeof input.default_weight_kg === 'number' && input.default_weight_kg > 0) {
-    patch.default_weight_kg = input.default_weight_kg;
+  if (dataIn.default_weight_kg !== undefined) patch.default_weight_kg = dataIn.default_weight_kg;
+  if (dataIn.default_length_cm !== undefined) patch.default_length_cm = dataIn.default_length_cm;
+  if (dataIn.default_breadth_cm !== undefined) patch.default_breadth_cm = dataIn.default_breadth_cm;
+  if (dataIn.default_height_cm !== undefined) patch.default_height_cm = dataIn.default_height_cm;
+  if (Array.isArray(dataIn.self_fulfil_pincodes)) {
+    patch.self_fulfil_pincodes = normalizePincodeList(dataIn.self_fulfil_pincodes);
   }
-  if (typeof input.default_length_cm === 'number' && input.default_length_cm > 0) {
-    patch.default_length_cm = input.default_length_cm;
-  }
-  if (typeof input.default_breadth_cm === 'number' && input.default_breadth_cm > 0) {
-    patch.default_breadth_cm = input.default_breadth_cm;
-  }
-  if (typeof input.default_height_cm === 'number' && input.default_height_cm > 0) {
-    patch.default_height_cm = input.default_height_cm;
-  }
-  if (Array.isArray(input.self_fulfil_pincodes)) {
-    patch.self_fulfil_pincodes = normalizePincodeList(input.self_fulfil_pincodes);
-  }
-  if (typeof input.self_fulfil_eta === 'string' && input.self_fulfil_eta.trim()) {
-    patch.self_fulfil_eta = input.self_fulfil_eta.trim().slice(0, 60);
-  }
+  if (dataIn.self_fulfil_eta) patch.self_fulfil_eta = dataIn.self_fulfil_eta;
 
   const { data, error } = await supabase
     .from('shipping_settings')
@@ -85,7 +93,10 @@ export async function updateShippingSettingsAction(input: Partial<ShippingSettin
     .select('*')
     .single();
 
-  if (error) return { success: false, error: error.message };
+  if (error) {
+    console.error('[Shipping] Failed to update settings:', error);
+    return { success: false, error: 'Failed to save shipping settings.' };
+  }
   revalidatePath('/admin/orders');
   return { success: true, settings: data as ShippingSettings };
 }

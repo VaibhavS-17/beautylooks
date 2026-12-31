@@ -2,7 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { rateLimit } from '@/lib/rate-limit';
+import { getClientIp, rateLimit } from '@/lib/rate-limit';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
@@ -192,7 +192,8 @@ export async function incrementHelpfulCount(reviewId: string) {
     return { error: 'Invalid review ID.' };
   }
 
-  const rl = await rateLimit('helpful:' + parsed.data, 10, 60_000);
+  const ip = await getClientIp();
+  const rl = await rateLimit(`helpful:${ip}:${parsed.data}`, 5, 60_000, { failClosed: true });
   if (!rl.success) return { error: 'Too many votes. Please try again later.' };
 
   const supabase = createAdminClient();

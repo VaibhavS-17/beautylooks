@@ -1,7 +1,8 @@
 'use server';
 
 import { createAdminClient } from '@/lib/supabase/admin';
-import { rateLimit } from '@/lib/rate-limit';
+import { getClientIp, rateLimit } from '@/lib/rate-limit';
+import { getVerifiedCartSessionId, setVerifiedCartSessionCookie } from '@/lib/cart-session';
 import { normalizeIndianPhone } from '@/lib/whatsapp/phone';
 import { z } from 'zod';
 
@@ -17,10 +18,11 @@ const leadSchema = z.object({
         productId: z.string().uuid(),
         name: z.string().max(200),
         quantity: z.number().int().min(1).max(99),
-        unitPrice: z.number().min(0),
+        unitPrice: z.number().min(0).max(1_000_000),
       })
     )
-    .min(1),
+    .min(1)
+    .max(50),
 });
 
 export async function upsertAbandonedCartLead(input: {
@@ -46,14 +48,32 @@ export async function upsertAbandonedCartLead(input: {
       return { success: false, error: 'Please enter a valid WhatsApp number.' };
     }
 
-    const rl = await rateLimit(`abandonedCart:${normalizedPhone}`, 10, 60_000);
-    if (!rl.success) {
+    const ip = await getClientIp();
+    const [ipLimit, phoneLimit] = await Promise.all([
+      rateLimit(`abandonedCart:ip:${ip}`, 5, 60_000, { failClosed: true }),
+      rateLimit(`abandonedCart:phone:${normalizedPhone}`, 3, 600_000, { failClosed: true }),
+    ]);
+    if (!ipLimit.success || !phoneLimit.success) {
       return { success: true };
     }
 
     const supabase = createAdminClient();
+
+    // Ensure referenced products actually exist and are active
+    const requestedProductIds = Array.from(new Set(parsed.data.items.map((i) => i.productId)));
+    const { data: validProducts } = await supabase
+      .from('products')
+      .select('id')
+      .in('id', requestedProductIds)
+      .eq('is_active', true);
+
+    if (!validProducts || validProducts.length !== requestedProductIds.length) {
+      return { success: false, error: 'Invalid cart items.' };
+    }
+
     const nowIso = new Date().toISOString();
-    let sessionId = parsed.data.sessionId || null;
+    // Only trust a sessionId verified via HMAC-signed httpOnly cookie (never raw client input)
+    let sessionId = await getVerifiedCartSessionId();
 
     if (sessionId) {
       const { data: existingSession } = await supabase
@@ -96,7 +116,9 @@ export async function upsertAbandonedCartLead(input: {
         return { success: false, error: 'Unable to save reminder preference.' };
       }
 
-      sessionId = createdSession.session_id;
+      const newSessionId = createdSession.session_id as string;
+      sessionId = newSessionId;
+      await setVerifiedCartSessionCookie(newSessionId);
     }
 
     const { data: existingLead } = await supabase
@@ -142,29 +164,5 @@ export async function upsertAbandonedCartLead(input: {
   } catch (err) {
     console.error('[AbandonedCart] Unexpected error:', err);
     return { success: false, error: 'Unexpected error saving reminder.' };
-  }
-}
-
-export async function markCartConverted(sessionId: string | null | undefined, orderId: string) {
-  if (!sessionId) return;
-  try {
-    const supabase = createAdminClient();
-    const nowIso = new Date().toISOString();
-
-    await supabase
-      .from('cart_sessions')
-      .update({ status: 'converted', updated_at: nowIso })
-      .eq('session_id', sessionId);
-
-    await supabase
-      .from('abandoned_cart_leads')
-      .update({
-        status: 'recovered',
-        recovered_order_id: orderId,
-        updated_at: nowIso,
-      })
-      .eq('session_id', sessionId);
-  } catch (err) {
-    console.error('[AbandonedCart] Failed to mark cart converted:', err);
   }
 }

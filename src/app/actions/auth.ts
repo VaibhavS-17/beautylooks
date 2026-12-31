@@ -4,24 +4,31 @@ import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { rateLimit } from '@/lib/rate-limit';
-import { headers } from 'next/headers';
+import { getClientIp, rateLimit } from '@/lib/rate-limit';
 
 const signInSchema = z.object({
-  email: z.string().email('Invalid email address.'),
-  password: z.string().min(1, 'Password is required.'),
+  email: z.string().trim().email('Invalid email address.').max(254),
+  password: z.string().min(1, 'Password is required.').max(256),
 });
 
-const signUpSchema = z.object({
-  email: z.string().email('Invalid email address.'),
-  password: z.string().min(6, 'Password must be at least 6 characters.'),
-  confirmPassword: z.string().min(6, 'Confirm password is required.'),
-  fullName: z.string().min(1, 'Full name is required.').max(100),
-  phone: z.string().min(10, 'Phone number must be at least 10 digits.').max(15).optional().or(z.literal('')),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ["confirmPassword"],
-});
+const signUpSchema = z
+  .object({
+    email: z.string().trim().email('Invalid email address.').max(254),
+    password: z.string().min(8, 'Password must be at least 8 characters.').max(256),
+    confirmPassword: z.string().min(8, 'Confirm password is required.').max(256),
+    fullName: z.string().trim().min(1, 'Full name is required.').max(100),
+    phone: z
+      .string()
+      .trim()
+      .min(10, 'Phone number must be at least 10 digits.')
+      .max(15)
+      .optional()
+      .or(z.literal('')),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords don't match",
+    path: ['confirmPassword'],
+  });
 
 export async function signInWithEmail(formData: FormData) {
   const raw = {
@@ -34,18 +41,24 @@ export async function signInWithEmail(formData: FormData) {
     return { error: parsed.error.issues[0]?.message || 'Invalid input.' };
   }
 
-  // Rate limit login attempts by email
-  const rl = await rateLimit(`signIn:${parsed.data.email}`, 5, 60_000);
-  if (!rl.success) {
+  const ip = await getClientIp();
+  const normalizedEmail = parsed.data.email.toLowerCase();
+  const [ipRl, acctRl] = await Promise.all([
+    rateLimit(`signIn:ip:${ip}`, 15, 60_000, { failClosed: true }),
+    rateLimit(`signIn:acct:${ip}:${normalizedEmail}`, 5, 60_000, { failClosed: true }),
+  ]);
+  if (!ipRl.success || !acctRl.success) {
     return { error: 'Too many login attempts. Please try again in a minute.' };
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword(parsed.data);
+  const { error } = await supabase.auth.signInWithPassword({
+    email: normalizedEmail,
+    password: parsed.data.password,
+  });
 
   if (error) {
-    console.error('Sign in error:', error);
-    // Don't leak whether the email exists or not
+    console.error('Sign in error:', error.message);
     return { error: 'Invalid email or password.' };
   }
 
@@ -67,15 +80,19 @@ export async function signUp(formData: FormData) {
     return { error: parsed.error.issues[0]?.message || 'Invalid input.' };
   }
 
-  // Rate limit signup attempts by email
-  const rl = await rateLimit(`signUp:${parsed.data.email}`, 3, 60_000);
-  if (!rl.success) {
+  const ip = await getClientIp();
+  const normalizedEmail = parsed.data.email.toLowerCase();
+  const [ipRl, acctRl] = await Promise.all([
+    rateLimit(`signUp:ip:${ip}`, 5, 60_000, { failClosed: true }),
+    rateLimit(`signUp:acct:${ip}:${normalizedEmail}`, 3, 60_000, { failClosed: true }),
+  ]);
+  if (!ipRl.success || !acctRl.success) {
     return { error: 'Too many signup attempts. Please try again later.' };
   }
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
-    email: parsed.data.email,
+    email: normalizedEmail,
     password: parsed.data.password,
     options: {
       data: {
@@ -86,7 +103,7 @@ export async function signUp(formData: FormData) {
   });
 
   if (error) {
-    console.error('Sign up error:', error);
+    console.error('Sign up error:', error.message);
     return { error: 'Could not create account. Please try again.' };
   }
 
@@ -110,7 +127,7 @@ export async function signOut() {
 }
 
 const resetPasswordSchema = z.object({
-  email: z.string().email('Invalid email address.'),
+  email: z.string().trim().email('Invalid email address.').max(254),
 });
 
 export async function requestPasswordReset(formData: FormData) {
@@ -123,35 +140,49 @@ export async function requestPasswordReset(formData: FormData) {
     return { error: parsed.error.issues[0]?.message || 'Invalid email address.' };
   }
 
-  const rl = await rateLimit(`resetPassword:${parsed.data.email}`, 3, 60_000);
-  if (!rl.success) {
+  const ip = await getClientIp();
+  const normalizedEmail = parsed.data.email.toLowerCase();
+  const [ipRl, acctRl] = await Promise.all([
+    rateLimit(`resetPassword:ip:${ip}`, 5, 60_000, { failClosed: true }),
+    rateLimit(`resetPassword:acct:${ip}:${normalizedEmail}`, 3, 60_000, { failClosed: true }),
+  ]);
+  if (!ipRl.success || !acctRl.success) {
     return { error: 'Too many reset requests. Please try again in a minute.' };
   }
 
   const origin = process.env.NEXT_PUBLIC_APP_URL || 'https://beautylooks.vercel.app';
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+  const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
     redirectTo: `${origin}/auth/callback?next=/reset-password`,
   });
 
   if (error) {
-    console.error('Password reset error:', error);
-    return { error: 'Could not send password reset email. Please verify your email address.' };
+    console.error('Password reset error:', error.message);
+    // Avoid email enumeration on reset failure
+    return { success: true };
   }
 
   return { success: true };
 }
 
-const updatePasswordSchema = z.object({
-  password: z.string().min(6, 'Password must be at least 6 characters.'),
-  confirmPassword: z.string().min(6, 'Please confirm your password.'),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: 'Passwords do not match.',
-  path: ['confirmPassword'],
-});
+const updatePasswordSchema = z
+  .object({
+    password: z.string().min(8, 'Password must be at least 8 characters.').max(256),
+    confirmPassword: z.string().min(8, 'Please confirm your password.').max(256),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match.',
+    path: ['confirmPassword'],
+  });
 
 export async function updatePassword(formData: FormData) {
+  const ip = await getClientIp();
+  const rl = await rateLimit(`authUpdatePassword:${ip}`, 5, 60_000, { failClosed: true });
+  if (!rl.success) {
+    return { error: 'Too many password update attempts. Please try again in a minute.' };
+  }
+
   const raw = {
     password: formData.get('password') as string,
     confirmPassword: formData.get('confirmPassword') as string,
@@ -168,7 +199,7 @@ export async function updatePassword(formData: FormData) {
   });
 
   if (error) {
-    console.error('Update password error:', error);
+    console.error('Update password error:', error.message);
     return { error: 'Could not update password. Your reset session may have expired.' };
   }
 

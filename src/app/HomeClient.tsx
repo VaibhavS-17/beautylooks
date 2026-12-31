@@ -89,7 +89,13 @@ export default function HomeClient({ featuredProducts, categories, blogPosts, si
             {siteSettings.hero_description}
           </p>
           <Link
-            href={siteSettings.hero_button_link}
+            href={
+              siteSettings.hero_button_link &&
+              /^(\/|https?:\/\/)/i.test(siteSettings.hero_button_link) &&
+              !siteSettings.hero_button_link.startsWith('//')
+                ? siteSettings.hero_button_link
+                : '/products'
+            }
             className="px-9 py-4 bg-white text-brand-dark font-semibold text-xs uppercase tracking-[0.2em] rounded-xl hover:bg-accent hover:text-white transition-all duration-300 shadow-md active:scale-95"
           >
             {siteSettings.hero_button_text}

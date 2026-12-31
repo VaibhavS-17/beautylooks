@@ -4,12 +4,12 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { rateLimit } from '@/lib/rate-limit';
+import { getClientIp, rateLimit } from '@/lib/rate-limit';
 import { validateDiscountCode } from './discountActions';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 import { notifyOrderConfirmed, notifyOrderStatusChange } from '@/lib/whatsapp/service';
-import { markCartConverted } from './abandonedCartActions';
+import { getVerifiedCartSessionId, markCartConverted } from '@/lib/cart-session';
 
 function getRazorpayInstance() {
   const keyId = process.env.RAZORPAY_KEY_ID?.trim();
@@ -21,22 +21,28 @@ function getRazorpayInstance() {
 }
 
 const createOrderSchema = z.object({
-  items: z.array(z.object({
-    productId: z.string().uuid('Invalid product ID'),
-    quantity: z.number().int().min(1)
-  })).min(1, 'Order must contain at least one item'),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().uuid('Invalid product ID'),
+        quantity: z.number().int().min(1).max(99),
+      })
+    )
+    .min(1, 'Order must contain at least one item')
+    .max(50, 'Too many items in order'),
   shippingAddress: z.object({
-    fullName: z.string().min(1, 'Full name is required'),
-    phone: z.string().min(10, 'Contact number is required'),
-    email: z.string().email('Valid email is required'),
-    addressLine1: z.string().min(1, 'Address Line 1 is required'),
-    city: z.string().min(1, 'City is required'),
-    state: z.string().min(1, 'State is required'),
-    pincode: z.string().min(6, 'Pincode is required'),
-  }).passthrough(),
+    fullName: z.string().trim().min(1, 'Full name is required').max(100),
+    phone: z.string().trim().min(10, 'Contact number is required').max(15),
+    email: z.string().trim().email('Valid email is required').max(254),
+    addressLine1: z.string().trim().min(1, 'Address Line 1 is required').max(200),
+    addressLine2: z.string().trim().max(200).optional().or(z.literal('')),
+    city: z.string().trim().min(1, 'City is required').max(100),
+    state: z.string().trim().min(1, 'State is required').max(100),
+    pincode: z.string().trim().min(6, 'Pincode is required').max(10),
+  }),
   paymentMethod: z.enum(['upi', 'standard']),
-  discountCode: z.string().optional(),
-  expectedTotal: z.number().min(0),
+  discountCode: z.string().trim().max(40).optional(),
+  expectedTotal: z.number().finite().min(0).max(10_000_000),
   cartSessionId: z.string().uuid().optional().nullable(),
 });
 
@@ -50,19 +56,29 @@ export async function createRazorpayOrder(data: {
 }) {
   const supabase = await createClient();
   let stockReserved = false;
-  const itemsForReserve: Array<{ product_id: string; quantity: number }> = [];
+  let itemsForReserve: Array<{ product_id: string; quantity: number }> = [];
   let adminClient: ReturnType<typeof createAdminClient> | null = null;
 
   try {
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const ip = await getClientIp();
 
-    // 1. Rate Limiting
-    const rl = await rateLimit(`createRazorpayOrder:${user?.id || 'anon'}`, 5, 60_000);
-    if (!rl.success) return { success: false, error: 'Too many requests. Please try again later.' };
+    // 1. Rate Limiting (per IP + user/guest so one attacker cannot DoS all guests)
+    const rl = await rateLimit(
+      `createRazorpayOrder:${ip}:${user?.id || 'guest'}`,
+      5,
+      60_000,
+      { failClosed: true }
+    );
+    if (!rl.success) {
+      return { success: false, error: 'Too many requests. Please try again later.' };
+    }
 
     // 2. Validate input schema
     const rawData = {
-      items: data.items.map(i => ({ productId: i.productId, quantity: Number(i.quantity) })),
+      items: data.items.map((i) => ({ productId: i.productId, quantity: Number(i.quantity) })),
       shippingAddress: data.shippingAddress,
       paymentMethod: data.paymentMethod,
       discountCode: data.discountCode,
@@ -74,19 +90,30 @@ export async function createRazorpayOrder(data: {
       return { success: false, error: parsed.error.issues[0]?.message || 'Invalid order data.' };
     }
 
+    // Aggregate duplicate productIds so stock checks & order items are deterministic
+    const qtyByProduct = new Map<string, number>();
+    for (const item of parsed.data.items) {
+      qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) || 0) + item.quantity);
+    }
+    const aggregatedItems = Array.from(qtyByProduct.entries()).map(([productId, quantity]) => ({
+      productId,
+      quantity,
+    }));
+
     // 3. Calculate true total amount server-side and atomically reserve stock
-    const productIds = parsed.data.items.map(item => item.productId);
+    const productIds = aggregatedItems.map((item) => item.productId);
     const { data: products } = await supabase
       .from('products')
       .select('id, name, price, sale_price, stock_quantity')
-      .in('id', productIds);
+      .in('id', productIds)
+      .eq('is_active', true);
 
     let calculatedTotal = 0;
 
-    for (const item of parsed.data.items) {
-      const product = products?.find(p => p.id === item.productId);
+    for (const item of aggregatedItems) {
+      const product = products?.find((p) => p.id === item.productId);
       if (!product) return { success: false, error: 'Product not found.' };
-      
+
       const unitPrice = product.sale_price ?? product.price ?? 0;
       calculatedTotal += unitPrice * item.quantity;
       itemsForReserve.push({ product_id: item.productId, quantity: item.quantity });
@@ -95,7 +122,7 @@ export async function createRazorpayOrder(data: {
     // Atomically reserve stock
     adminClient = createAdminClient();
     const { data: reserveData, error: reserveError } = await adminClient.rpc('atomic_reserve_stock', {
-      items: itemsForReserve
+      items: itemsForReserve,
     });
 
     if (reserveError) {
@@ -107,14 +134,11 @@ export async function createRazorpayOrder(data: {
     }
 
     if (!reserveData?.success) {
-      console.error('Stock Reservation Failed:', reserveData);
-      
-      // Build detailed out-of-stock items list from failed_items or by checking stock
       const outOfStockItems: Array<{ productId: string; name: string; available: number }> = [];
-      
+
       if (reserveData?.failed_items && Array.isArray(reserveData.failed_items)) {
         for (const failed of reserveData.failed_items) {
-          const product = products?.find(p => p.id === failed.product_id);
+          const product = products?.find((p) => p.id === failed.product_id);
           outOfStockItems.push({
             productId: failed.product_id,
             name: product?.name || 'Unknown Product',
@@ -122,9 +146,8 @@ export async function createRazorpayOrder(data: {
           });
         }
       } else {
-        // Fallback: re-check stock for all items
-        for (const item of parsed.data.items) {
-          const product = products?.find(p => p.id === item.productId);
+        for (const item of aggregatedItems) {
+          const product = products?.find((p) => p.id === item.productId);
           if (product && product.stock_quantity < item.quantity) {
             outOfStockItems.push({
               productId: item.productId,
@@ -135,11 +158,13 @@ export async function createRazorpayOrder(data: {
         }
       }
 
-      // Build user-friendly error message
-      const itemNames = outOfStockItems.map(i => i.available === 0 ? i.name : `${i.name} (only 1 left)`);
-      const errorMsg = outOfStockItems.length > 0
-        ? `The following items are out of stock: ${itemNames.join(', ')}. Please remove them to continue.`
-        : 'Insufficient stock for one or more items. Another customer may have just purchased it.';
+      const itemNames = outOfStockItems.map((i) =>
+        i.available === 0 ? i.name : `${i.name} (only ${i.available} left)`
+      );
+      const errorMsg =
+        outOfStockItems.length > 0
+          ? `The following items are out of stock: ${itemNames.join(', ')}. Please remove them to continue.`
+          : 'Insufficient stock for one or more items. Another customer may have just purchased it.';
 
       return { success: false, error: errorMsg, outOfStockItems };
     }
@@ -151,33 +176,32 @@ export async function createRazorpayOrder(data: {
 
     // Apply Coupon Code if valid
     let couponDiscountAmount = 0;
+    let validatedCouponCode: string | null = null;
     if (parsed.data.discountCode) {
       const discountCheck = await validateDiscountCode(parsed.data.discountCode);
       if (discountCheck.success && discountCheck.discount) {
         couponDiscountAmount = baseFinal * (discountCheck.discount.discount_percent / 100);
+        validatedCouponCode = discountCheck.discount.code;
       }
     }
 
     // 4. Apply 2% discount for UPI
     let finalAmount = Math.max(0, baseFinal - couponDiscountAmount);
-    let upiDiscount = 0;
     if (parsed.data.paymentMethod === 'upi') {
-      upiDiscount = finalAmount * 0.02; // 2% discount
+      const upiDiscount = finalAmount * 0.02;
       finalAmount = Math.max(0, finalAmount - upiDiscount);
     }
 
-    // Price Mismatch Guard
-    // Allow a small tolerance for floating point rounding issues (e.g., within 1 INR)
+    // Price Mismatch Guard (tolerance within 1 INR for floating point rounding)
     if (Math.abs(finalAmount - parsed.data.expectedTotal) > 1) {
       await adminClient.rpc('atomic_restore_stock', { items: itemsForReserve });
       stockReserved = false;
-      return { 
-        success: false, 
-        error: 'Price mismatch detected. Prices may have been updated. Please refresh your cart.' 
+      return {
+        success: false,
+        error: 'Price mismatch detected. Prices may have been updated. Please refresh your cart.',
       };
     }
 
-    // Razorpay expects amount in paise (multiply by 100)
     const amountInPaise = Math.round(finalAmount * 100);
     const isFreeOrder = amountInPaise === 0;
 
@@ -196,7 +220,7 @@ export async function createRazorpayOrder(data: {
       const rpOrder = await getRazorpayInstance().orders.create({
         amount: amountInPaise,
         currency: 'INR',
-        receipt: `receipt_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        receipt: `receipt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
       });
 
       if (!rpOrder || !rpOrder.id) {
@@ -207,9 +231,7 @@ export async function createRazorpayOrder(data: {
       razorpayOrderId = rpOrder.id;
     }
 
-    // 6. Create order in DB (free ₹0 orders are immediately confirmed)
-    // Use service-role adminClient (user_id is strictly from verified supabase.auth.getUser())
-    // so the AFTER INSERT refresh_metrics_trigger can refresh admin_daily_metrics safely.
+    // 6. Create order in DB (user_id strictly from verified supabase.auth.getUser())
     const { data: order, error: orderError } = await adminClient
       .from('orders')
       .insert({
@@ -226,16 +248,16 @@ export async function createRazorpayOrder(data: {
       console.error('Create Order DB Error:', orderError);
       await adminClient.rpc('atomic_restore_stock', { items: itemsForReserve });
       stockReserved = false;
-      return { 
-        success: false, 
-        error: 'Failed to save order to database.' 
+      return {
+        success: false,
+        error: 'Failed to save order to database.',
       };
     }
 
     // 7. Insert order items
     if (products && products.length > 0) {
-      const orderItemsToInsert = parsed.data.items.map(item => {
-        const product = products.find(p => p.id === item.productId);
+      const orderItemsToInsert = aggregatedItems.map((item) => {
+        const product = products.find((p) => p.id === item.productId);
         return {
           order_id: order.id,
           product_id: item.productId,
@@ -251,29 +273,32 @@ export async function createRazorpayOrder(data: {
         stockReserved = false;
         return {
           success: false,
-          error: 'Failed to save order items.'
+          error: 'Failed to save order items.',
         };
       }
     }
 
-    // 8. Increment discount usage count
-    if (parsed.data.discountCode && couponDiscountAmount > 0) {
-      const { data: currentDiscount } = await adminClient
-        .from('discount_codes')
-        .select('usage_count')
-        .eq('code', parsed.data.discountCode.toUpperCase())
-        .single();
-      if (currentDiscount) {
-        await adminClient
-          .from('discount_codes')
-          .update({ usage_count: currentDiscount.usage_count + 1 })
-          .eq('code', parsed.data.discountCode.toUpperCase());
+    // 8. Atomically consume discount code (prevents concurrent overuse past usage_limit)
+    if (validatedCouponCode && couponDiscountAmount > 0) {
+      const { data: consumed, error: consumeError } = await adminClient.rpc(
+        'consume_discount_code',
+        { p_code: validatedCouponCode }
+      );
+      if (consumeError || !consumed) {
+        await adminClient.from('orders').delete().eq('id', order.id);
+        await adminClient.rpc('atomic_restore_stock', { items: itemsForReserve });
+        stockReserved = false;
+        return {
+          success: false,
+          error: 'This coupon code has expired or reached its usage limit.',
+        };
       }
     }
 
-    // 9. Mark any opted-in abandoned cart session as converted
-    if (parsed.data.cartSessionId) {
-      await markCartConverted(parsed.data.cartSessionId, order.id);
+    // 9. Mark verified abandoned cart session cookie as converted (never trust raw client sessionId)
+    const verifiedSessionId = await getVerifiedCartSessionId();
+    if (verifiedSessionId) {
+      await markCartConverted(verifiedSessionId, order.id);
     }
 
     if (isFreeOrder) {
@@ -291,14 +316,14 @@ export async function createRazorpayOrder(data: {
       };
     }
 
-    return { 
-      success: true, 
+    return {
+      success: true,
       freeOrder: false,
-      orderId: order.id, 
-      razorpayOrderId, 
+      orderId: order.id,
+      razorpayOrderId,
       amount: amountInPaise,
       discountApplied: parsed.data.paymentMethod === 'upi',
-      keyId: process.env.RAZORPAY_KEY_ID!.trim()
+      keyId: process.env.RAZORPAY_KEY_ID!.trim(),
     };
   } catch (error: unknown) {
     console.error('Create Order Error:', error);
@@ -314,16 +339,15 @@ export async function createRazorpayOrder(data: {
         console.error('Failed to restore stock after createRazorpayOrder error:', restoreErr);
       }
     }
-    const errorMessage = 'An unexpected error occurred. Please try again.';
-    return { success: false, error: errorMessage };
+    return { success: false, error: 'An unexpected error occurred. Please try again.' };
   }
 }
 
 const verifyPaymentSchema = z.object({
   order_id: z.string().uuid('Invalid order ID'),
-  razorpay_payment_id: z.string().min(1, 'Payment ID is required'),
-  razorpay_order_id: z.string().min(1, 'Razorpay Order ID is required'),
-  razorpay_signature: z.string().min(1, 'Signature is required'),
+  razorpay_payment_id: z.string().min(1, 'Payment ID is required').max(100),
+  razorpay_order_id: z.string().min(1, 'Razorpay Order ID is required').max(100),
+  razorpay_signature: z.string().min(1, 'Signature is required').max(256),
 });
 
 export async function verifyPayment(data: {
@@ -335,10 +359,17 @@ export async function verifyPayment(data: {
   const supabase = await createClient();
 
   try {
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const ip = await getClientIp();
 
-    // Rate limit
-    const rl = await rateLimit(`verifyPayment:${user?.id || 'anon'}`, 10, 60_000);
+    const rl = await rateLimit(
+      `verifyPayment:${ip}:${user?.id || 'guest'}`,
+      10,
+      60_000,
+      { failClosed: true }
+    );
     if (!rl.success) return { success: false, error: 'Too many requests.' };
 
     const parsed = verifyPaymentSchema.safeParse(data);
@@ -346,7 +377,7 @@ export async function verifyPayment(data: {
       return { success: false, error: parsed.error.issues[0]?.message || 'Invalid data' };
     }
 
-    // 1. Verify Signature
+    // 1. Verify HMAC signature
     const secret = process.env.RAZORPAY_KEY_SECRET?.trim();
     if (!secret) {
       return { success: false, error: 'Payment gateway configuration error.' };
@@ -354,53 +385,56 @@ export async function verifyPayment(data: {
     const body = parsed.data.razorpay_order_id + '|' + parsed.data.razorpay_payment_id;
     const expectedSignature = crypto
       .createHmac('sha256', secret)
-      .update(body.toString())
+      .update(body)
       .digest('hex');
 
     const sigBuffer = Buffer.from(parsed.data.razorpay_signature, 'utf8');
     const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
 
-    if (sigBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(sigBuffer, expectedBuffer)) {
+    if (
+      sigBuffer.length !== expectedBuffer.length ||
+      !crypto.timingSafeEqual(sigBuffer, expectedBuffer)
+    ) {
       return { success: false, error: 'Payment verification failed: Invalid signature.' };
     }
 
     const adminClient = createAdminClient();
 
-    // 2. Verify order exists in DB
+    // 2. Verify order exists and matches razorpay_order_id
     const { data: existingOrder } = await adminClient
       .from('orders')
       .select('id, user_id, status')
       .eq('id', parsed.data.order_id)
       .eq('razorpay_order_id', parsed.data.razorpay_order_id)
-      .single();
-      
+      .maybeSingle();
+
     if (!existingOrder) {
       return { success: false, error: 'Order not found.' };
     }
-    
-    // Check if already confirmed (e.g. by webhook)
+
     if (existingOrder.status === 'confirmed') {
       return { success: true };
     }
-    
-    // 3. Update order to confirmed
+
+    if (existingOrder.status !== 'pending') {
+      return { success: false, error: 'Order cannot be confirmed in its current state.' };
+    }
+
+    // 3. Atomic pending -> confirmed update
     const { error } = await adminClient
       .from('orders')
       .update({
         status: 'confirmed',
         razorpay_payment_id: parsed.data.razorpay_payment_id,
       })
-      .eq('id', parsed.data.order_id);
+      .eq('id', parsed.data.order_id)
+      .eq('status', 'pending');
 
     if (error) {
       console.error('Update Order Status Error:', error);
       return { success: false, error: 'Failed to update order status.' };
     }
 
-    // 4. Stock is already decremented atomically during order creation.
-    // No need to decrement it again here.
-
-    // 5. Trigger idempotent WhatsApp confirmation + admin alert (fail-open)
     await notifyOrderConfirmed(parsed.data.order_id).catch((err) =>
       console.error('[WhatsApp] verifyPayment notification error:', err)
     );
@@ -413,50 +447,103 @@ export async function verifyPayment(data: {
   }
 }
 
-export async function recordPaymentFailure(data: { order_id: string; reason?: string } | string) {
-  const adminClient = createAdminClient();
-  const orderId = typeof data === 'string' ? data : data.order_id;
-  if (!orderId) return { success: false, error: 'Order ID is required.' };
+const paymentFailureSchema = z.object({
+  order_id: z.string().uuid('Invalid order ID'),
+  razorpay_order_id: z.string().min(1, 'Razorpay Order ID is required').max(100),
+  reason: z.string().max(300).optional(),
+});
 
+export async function recordPaymentFailure(data: {
+  order_id: string;
+  razorpay_order_id: string;
+  reason?: string;
+}) {
   try {
-    // Ensure order exists and is strictly pending
+    const parsed = paymentFailureSchema.safeParse(data);
+    if (!parsed.success) {
+      return { success: false, error: 'Invalid payment failure request.' };
+    }
+
+    const ip = await getClientIp();
+    const rl = await rateLimit(
+      `paymentFailure:${ip}:${parsed.data.order_id}`,
+      5,
+      60_000,
+      { failClosed: true }
+    );
+    if (!rl.success) {
+      return { success: false, error: 'Too many requests.' };
+    }
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    const adminClient = createAdminClient();
+
+    // Require BOTH matching order UUID and razorpay_order_id
     const { data: existingOrder } = await adminClient
       .from('orders')
-      .select('id, status')
-      .eq('id', orderId)
-      .single();
+      .select('id, user_id, status, razorpay_order_id')
+      .eq('id', parsed.data.order_id)
+      .eq('razorpay_order_id', parsed.data.razorpay_order_id)
+      .maybeSingle();
 
     if (!existingOrder || existingOrder.status !== 'pending') {
       return { success: false, error: 'Order cannot be marked as failed.' };
     }
 
-    const { error } = await adminClient
+    // Ownership check for logged-in customer orders
+    if (existingOrder.user_id && existingOrder.user_id !== user?.id) {
+      return { success: false, error: 'Unauthorized.' };
+    }
+
+    // Verify directly with Razorpay that no payment was authorized/captured
+    try {
+      const paymentsRes = await getRazorpayInstance().orders.fetchPayments(
+        parsed.data.razorpay_order_id
+      );
+      const hasPaidOrAuthorized = (paymentsRes?.items || []).some(
+        (p) => p.status === 'captured' || p.status === 'authorized'
+      );
+      if (hasPaidOrAuthorized) {
+        return { success: false, error: 'Payment already received for this order.' };
+      }
+    } catch (rzpErr) {
+      console.error('Razorpay payment verification error before failure:', rzpErr);
+      // Fail safe: do NOT prematurely restore stock if gateway state cannot be confirmed
+      return { success: false, error: 'Unable to verify payment status right now.' };
+    }
+
+    // Atomic conditional transition prevents double stock restoration
+    const { data: updatedOrder, error } = await adminClient
       .from('orders')
       .update({
         status: 'failed',
         failed_at: new Date().toISOString(),
       })
-      .eq('id', orderId);
+      .eq('id', existingOrder.id)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
 
-    if (error) {
-      console.error('Record Payment Failure Error:', error);
-      return { success: false, error: 'Failed to record payment failure status.' };
+    if (error || !updatedOrder) {
+      return { success: false, error: 'Order cannot be marked as failed.' };
     }
 
-    // Restore reserved stock for this failed order
     const { data: orderItems } = await adminClient
       .from('order_items')
       .select('product_id, quantity')
-      .eq('order_id', orderId);
+      .eq('order_id', existingOrder.id);
 
     if (orderItems && orderItems.length > 0) {
       await adminClient.rpc('atomic_restore_stock', {
-        items: orderItems
+        items: orderItems,
       });
     }
 
-    // Trigger idempotent WhatsApp payment-failed notification (fail-open)
-    await notifyOrderStatusChange(orderId, 'failed').catch((err) =>
+    await notifyOrderStatusChange(existingOrder.id, 'failed').catch((err) =>
       console.error('[WhatsApp] recordPaymentFailure notification error:', err)
     );
 
@@ -467,4 +554,3 @@ export async function recordPaymentFailure(data: { order_id: string; reason?: st
     return { success: false, error: 'An unexpected error occurred while recording failure.' };
   }
 }
-

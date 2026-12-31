@@ -44,6 +44,19 @@ const optionalTrimmed = (val: FormDataEntryValue | null) => {
   return trimmed.length > 0 ? trimmed : null;
 };
 
+const safeRelativeOrHttpUrl = z
+  .string()
+  .trim()
+  .refine(
+    (v) => v === '' || (/^(\/|https?:\/\/)/i.test(v) && !v.startsWith('//')),
+    'URL must start with https://, http://, or /'
+  );
+
+const safeHttpUrl = z
+  .string()
+  .trim()
+  .refine((v) => v === '' || /^https?:\/\//i.test(v), 'URL must start with https:// or http://');
+
 const gtinSchema = z
   .string()
   .regex(/^[0-9]{8,14}$/, 'Barcode (GTIN/EAN) must be 8 to 14 digits.')
@@ -382,9 +395,9 @@ export async function deleteProductAdmin(productId: string) {
 // BRANDS ACTIONS
 // ---------------------------------------------------------------------------
 
-const brandSchema = z.object({
+  const brandSchema = z.object({
   name: z.string().min(1, 'Brand name is required'),
-  logoUrl: z.string().nullable().optional(),
+  logoUrl: safeRelativeOrHttpUrl.nullable().optional(),
   description: z.string().nullable().optional(),
   metaTitle: z.string().max(120).nullable().optional(),
   metaDescription: z.string().max(320).nullable().optional(),
@@ -527,7 +540,7 @@ export async function deleteBrand(brandId: string) {
 const categorySchema = z.object({
   name: z.string().min(1, 'Category name is required'),
   description: z.string().nullable().optional(),
-  imageUrl: z.string().nullable().optional(),
+  imageUrl: safeRelativeOrHttpUrl.nullable().optional(),
   seoIntro: z.string().nullable().optional(),
   metaTitle: z.string().max(120).nullable().optional(),
   metaDescription: z.string().max(320).nullable().optional(),
@@ -677,7 +690,7 @@ const blogSchema = z.object({
   title: z.string().min(1, 'Title is required'),
   content: z.string().min(1, 'Content is required'),
   excerpt: z.string().nullable().optional(),
-  coverImage: z.string().nullable().optional(),
+  coverImage: safeRelativeOrHttpUrl.nullable().optional(),
   isPublished: z.boolean().default(false),
   metaTitle: z.string().max(120).nullable().optional(),
   metaDescription: z.string().max(320).nullable().optional(),
@@ -836,15 +849,15 @@ const siteSettingsSchema = z.object({
   heroTitle: z.string().min(1, 'Hero Title is required'),
   heroSubtitle: z.string().min(1, 'Hero Subtitle is required'),
   heroDescription: z.string().min(1, 'Hero Description is required'),
-  heroImageUrl: z.string().optional(),
-  heroMobileImageUrl: z.string().optional(),
-  heroVideoUrl: z.string().optional(),
+  heroImageUrl: safeRelativeOrHttpUrl.optional(),
+  heroMobileImageUrl: safeRelativeOrHttpUrl.optional(),
+  heroVideoUrl: safeRelativeOrHttpUrl.optional(),
   heroButtonText: z.string().optional(),
-  heroButtonLink: z.string().optional(),
+  heroButtonLink: safeRelativeOrHttpUrl.optional(),
   commonFaqs: z.string().optional(),
-  socialInstagram: z.string().nullable().optional(),
-  socialFacebook: z.string().nullable().optional(),
-  socialYoutube: z.string().nullable().optional(),
+  socialInstagram: safeHttpUrl.nullable().optional(),
+  socialFacebook: safeHttpUrl.nullable().optional(),
+  socialYoutube: safeHttpUrl.nullable().optional(),
   businessAddress: z.string().nullable().optional(),
   businessPhone: z.string().nullable().optional(),
 });

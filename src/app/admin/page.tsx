@@ -1,4 +1,5 @@
 import React from 'react';
+import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { redirect } from 'next/navigation';
 import DashboardTab from './tabs/DashboardTab';
@@ -8,6 +9,22 @@ export default async function AdminDashboardPage({
 }: {
   searchParams?: Promise<{ tab?: string }>;
 }) {
+  const userSupabase = await createClient();
+  const {
+    data: { user },
+  } = await userSupabase.auth.getUser();
+  if (!user) {
+    redirect('/login?redirect=/admin');
+  }
+  const { data: profile } = await userSupabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .maybeSingle();
+  if (profile?.role !== 'admin') {
+    redirect('/account');
+  }
+
   const resolvedSearchParams = await searchParams;
   const tab = resolvedSearchParams?.tab;
   if (tab && tab !== 'dashboard') {

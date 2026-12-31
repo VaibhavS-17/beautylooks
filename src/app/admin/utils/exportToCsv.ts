@@ -1,8 +1,10 @@
 export function exportToCsv(filename: string, headers: string[], rows: (string | number | boolean | null | undefined)[][]) {
-  const processCell = (cell: any) => {
+  const processCell = (cell: string | number | boolean | null | undefined) => {
     if (cell === null || cell === undefined) return '""';
-    const stringified = String(cell).replace(/"/g, '""');
-    return `"${stringified}"`;
+    const raw = String(cell);
+    // Neutralize spreadsheet formula injection (CWE-1236)
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
   };
 
   const csvContent = [
@@ -19,4 +21,5 @@ export function exportToCsv(filename: string, headers: string[], rows: (string |
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }

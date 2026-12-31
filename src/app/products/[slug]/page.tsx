@@ -1,4 +1,5 @@
 import { createPublicClient } from '@/lib/supabase/public';
+import { createAdminClient } from '@/lib/supabase/admin';
 import type { Metadata } from 'next';
 import ProductDetailClient from './ProductDetailClient';
 import { notFound } from 'next/navigation';
@@ -161,7 +162,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       .eq('category_id', mappedProduct.categoryId)
       .neq('id', mappedProduct.id)
       .limit(4),
-    supabase
+    // Read reviews + reviewer display name/avatar server-side (never exposes phone/role)
+    (process.env.SUPABASE_SERVICE_ROLE_KEY ? createAdminClient() : supabase)
       .from('reviews')
       .select(`
         id,

@@ -121,10 +121,14 @@ function escapeHtml(unsafe: string) {
 
 function generateRestockEmailTemplate(product: RestockProduct): string {
   const safeName = escapeHtml(product.name);
-  const productUrl = `${APP_URL}/products/${product.slug}`;
+  const productUrl = `${APP_URL}/products/${encodeURIComponent(product.slug)}`;
   const price = product.salePrice ?? product.price;
   const originalPrice = product.salePrice ? product.price : null;
-  const imageUrl = product.images?.[0] || `${APP_URL}/images/products/facial-kit-1.png`;
+  const rawImage = product.images?.[0] || '';
+  const imageUrl =
+    rawImage && (/^https?:\/\//i.test(rawImage) || (rawImage.startsWith('/') && !rawImage.startsWith('//')))
+      ? escapeHtml(rawImage.startsWith('/') ? `${APP_URL}${rawImage}` : rawImage)
+      : escapeHtml(`${APP_URL}/images/products/facial-kit-1.png`);
 
   return `
 <!DOCTYPE html>

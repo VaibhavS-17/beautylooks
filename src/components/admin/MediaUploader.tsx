@@ -27,6 +27,19 @@ export default function MediaUploader({ label, folder, currentValue, onChange, r
   const handleUpload = async (file: File) => {
     if (!file) return;
 
+    const ALLOWED_TYPES = [
+      'image/jpeg',
+      'image/png',
+      'image/gif',
+      'image/webp',
+      'video/mp4',
+      'video/webm',
+    ];
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      alert('Invalid file type. Please upload JPG, PNG, GIF, WEBP, MP4, or WEBM.');
+      return;
+    }
+
     const MAX_SIZE = maxSizeMB * 1024 * 1024;
 
     if (file.size > MAX_SIZE) {

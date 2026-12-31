@@ -573,8 +573,12 @@ function CheckoutContent() {
         modal: {
           ondismiss: async function () {
             setIsProcessing(false);
-            if (res.orderId) {
-              await recordPaymentFailure({ order_id: res.orderId, reason: 'User dismissed checkout modal' });
+            if (res.orderId && res.razorpayOrderId) {
+              await recordPaymentFailure({
+                order_id: res.orderId,
+                razorpay_order_id: res.razorpayOrderId,
+                reason: 'User dismissed checkout modal',
+              });
             }
           }
         }
@@ -605,8 +609,12 @@ function CheckoutContent() {
         setErrorMessage(failMsg);
         toast.error(failMsg, { duration: 5000, id: 'checkout-payment-failed' });
         setIsProcessing(false);
-        if (res.orderId) {
-          await recordPaymentFailure({ order_id: res.orderId, reason: response.error?.description || 'Payment failed' });
+        if (res.orderId && res.razorpayOrderId) {
+          await recordPaymentFailure({
+            order_id: res.orderId,
+            razorpay_order_id: res.razorpayOrderId,
+            reason: response.error?.description || 'Payment failed',
+          });
         }
         setTimeout(() => {
           errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });

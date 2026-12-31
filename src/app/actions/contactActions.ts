@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { rateLimit } from '@/lib/rate-limit';
+import { getClientIp, rateLimit } from '@/lib/rate-limit';
 import { notifyAdminNewContact } from '@/lib/whatsapp/service';
 
 const contactSchema = z.object({
@@ -33,8 +33,14 @@ export async function submitContactForm(formData: {
       return { success: false, error: parsed.error.issues[0]?.message || 'Invalid form data.' };
     }
 
-    const rl = await rateLimit('contact:' + parsed.data.email, 3, 60_000);
-    if (!rl.success) {
+    const ip = await getClientIp();
+    const [ipRl, emailRl] = await Promise.all([
+      rateLimit(`contact:ip:${ip}`, 5, 60_000, { failClosed: true }),
+      rateLimit(`contact:email:${ip}:${parsed.data.email.toLowerCase()}`, 3, 60_000, {
+        failClosed: true,
+      }),
+    ]);
+    if (!ipRl.success || !emailRl.success) {
       return { success: false, error: 'Too many messages sent. Please try again later.' };
     }
 

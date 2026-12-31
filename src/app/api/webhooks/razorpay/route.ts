@@ -1,15 +1,18 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { notifyOrderConfirmed, notifyOrderStatusChange } from '@/lib/whatsapp/service';
+
 export async function POST(req: Request) {
   try {
     const rawBody = await req.text();
     const signature = req.headers.get('x-razorpay-signature') || '';
-    const secret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || process.env.RAZORPAY_KEY_SECRET?.trim();
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
     if (!secret) {
-      return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 500 });
+      return NextResponse.json(
+        { error: 'RAZORPAY_WEBHOOK_SECRET not configured' },
+        { status: 500 }
+      );
     }
 
     const expectedSignature = crypto
@@ -20,14 +23,17 @@ export async function POST(req: Request) {
     const sigBuffer = Buffer.from(signature, 'utf8');
     const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
 
-    if (sigBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(sigBuffer, expectedBuffer)) {
+    if (
+      sigBuffer.length !== expectedBuffer.length ||
+      !crypto.timingSafeEqual(sigBuffer, expectedBuffer)
+    ) {
       return NextResponse.json({ error: 'Invalid webhook signature' }, { status: 400 });
     }
 
     let payload: any = {};
     try {
       payload = JSON.parse(rawBody);
-    } catch (e) {
+    } catch {
       return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
     }
 
@@ -37,73 +43,83 @@ export async function POST(req: Request) {
       const razorpayOrderId = payload.payload?.payment?.entity?.order_id;
       if (razorpayOrderId) {
         const supabase = createAdminClient();
-        
-        // Ensure order exists and is strictly pending before failing and restoring stock
-        const { data: existingOrder } = await supabase
-          .from('orders')
-          .select('id, status')
-          .eq('razorpay_order_id', razorpayOrderId)
-          .single();
 
-        if (existingOrder && existingOrder.status === 'pending') {
-          await supabase
-            .from('orders')
-            .update({
-              status: 'failed',
-              failed_at: new Date().toISOString(),
-            })
-            .eq('id', existingOrder.id);
-            
+        // Atomic pending -> failed guard prevents double stock restoration
+        const { data: updatedOrder } = await supabase
+          .from('orders')
+          .update({
+            status: 'failed',
+            failed_at: new Date().toISOString(),
+          })
+          .eq('razorpay_order_id', razorpayOrderId)
+          .eq('status', 'pending')
+          .select('id')
+          .maybeSingle();
+
+        if (updatedOrder) {
           const { data: orderItems } = await supabase
             .from('order_items')
             .select('product_id, quantity')
-            .eq('order_id', existingOrder.id);
+            .eq('order_id', updatedOrder.id);
 
           if (orderItems && orderItems.length > 0) {
             await supabase.rpc('atomic_restore_stock', {
-              items: orderItems
+              items: orderItems,
             });
           }
 
-          await notifyOrderStatusChange(existingOrder.id, 'failed').catch((err) =>
+          await notifyOrderStatusChange(updatedOrder.id, 'failed').catch((err) =>
             console.error('[WhatsApp] Razorpay webhook payment.failed error:', err)
           );
         }
       }
     } else if (event === 'payment.captured' || event === 'order.paid') {
-      const razorpayOrderId = payload.payload?.payment?.entity?.order_id || payload.payload?.order?.entity?.id;
+      const razorpayOrderId =
+        payload.payload?.payment?.entity?.order_id || payload.payload?.order?.entity?.id;
       const razorpayPaymentId = payload.payload?.payment?.entity?.id;
-      
+
       if (razorpayOrderId) {
         const supabase = createAdminClient();
-        
-        // 1. Verify order exists and is not already confirmed
+
+        // Fetch current status to log anomalies if payment arrives for cancelled/failed order
         const { data: existingOrder } = await supabase
           .from('orders')
           .select('id, status')
           .eq('razorpay_order_id', razorpayOrderId)
-          .single();
-          
-        if (existingOrder && existingOrder.status !== 'confirmed') {
-          // 2. Update order to confirmed
-          await supabase
+          .maybeSingle();
+
+        if (existingOrder && existingOrder.status === 'pending') {
+          const { data: confirmedOrder } = await supabase
             .from('orders')
             .update({
               status: 'confirmed',
               razorpay_payment_id: razorpayPaymentId,
             })
-            .eq('id', existingOrder.id);
-            
-          // Note: Stock is already atomically decremented during order creation.
-          await notifyOrderConfirmed(existingOrder.id).catch((err) =>
-            console.error('[WhatsApp] Razorpay webhook order.paid error:', err)
+            .eq('id', existingOrder.id)
+            .eq('status', 'pending')
+            .select('id')
+            .maybeSingle();
+
+          if (confirmedOrder) {
+            await notifyOrderConfirmed(confirmedOrder.id).catch((err) =>
+              console.error('[WhatsApp] Razorpay webhook order.paid error:', err)
+            );
+          }
+        } else if (
+          existingOrder &&
+          existingOrder.status !== 'confirmed' &&
+          existingOrder.status !== 'shipped' &&
+          existingOrder.status !== 'delivered'
+        ) {
+          console.error(
+            `[Razorpay Webhook] Payment captured for non-pending order ${existingOrder.id} (status=${existingOrder.status}, payment=${razorpayPaymentId}). Manual reconciliation required.`
           );
         }
       }
     }
 
     return NextResponse.json({ status: 'ok' });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Razorpay Webhook Error:', error);
     return NextResponse.json({ error: 'Webhook processing error' }, { status: 500 });
   }
