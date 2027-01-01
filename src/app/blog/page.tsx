@@ -22,26 +22,29 @@ export default async function BlogPage() {
 
   const { data: blogPostsData } = await supabase
     .from('blog_posts')
-    .select('id, title, slug, content, excerpt, cover_image, author_name, is_published, read_time, published_at, created_at')
+    .select('id, title, slug, content, excerpt, cover_image, is_published, published_at, created_at')
     .eq('is_published', true)
     .order('published_at', { ascending: false });
 
-  const mappedBlogPosts = (blogPostsData || []).map((b: any) => ({
-    id: b.id,
-    title: b.title,
-    slug: b.slug,
-    content: b.content,
-    excerpt: b.excerpt,
-    coverImage: b.cover_image,
-    authorName: b.author_name,
-    isPublished: b.is_published,
-    readTime: b.read_time,
-    publishedAt: new Date(b.published_at || b.created_at).toLocaleDateString('en-IN', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    })
-  }));
+  const mappedBlogPosts = (blogPostsData || []).map((b: any) => {
+    const wordCount = (b.content || '').trim().split(/\s+/).filter(Boolean).length;
+    return {
+      id: b.id,
+      title: b.title,
+      slug: b.slug,
+      content: b.content,
+      excerpt: b.excerpt,
+      coverImage: b.cover_image,
+      authorName: 'Beauty Looks Mumbai Team',
+      isPublished: b.is_published,
+      readTime: Math.max(2, Math.ceil(wordCount / 180)),
+      publishedAt: new Date(b.published_at || b.created_at).toLocaleDateString('en-IN', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      })
+    };
+  });
 
   return (
     <>

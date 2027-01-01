@@ -16,6 +16,157 @@ interface BlogDetailClientProps {
 
 const FALLBACK_PRODUCT_IMAGE = '/images/products/facial-kit-1.png';
 
+function renderInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  const pattern = /(\*\*[^*]+\*\*|\[[^\]]+\]\((\/[^)\s]*|https?:\/\/[^)\s]+)\))/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let partIdx = 0;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith('**') && token.endsWith('**')) {
+      nodes.push(
+        <strong key={`${keyPrefix}-b-${partIdx++}`} className="font-semibold text-[#1A1A1A]">
+          {token.slice(2, -2)}
+        </strong>
+      );
+    } else {
+      const linkMatch = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      if (linkMatch) {
+        const [, label, href] = linkMatch;
+        if (href.startsWith('/')) {
+          nodes.push(
+            <Link
+              key={`${keyPrefix}-l-${partIdx++}`}
+              href={href}
+              className="font-medium text-[#9A7B2F] underline decoration-[#C9A94E]/60 underline-offset-2 hover:text-[#785b38] transition-colors"
+            >
+              {label}
+            </Link>
+          );
+        } else {
+          nodes.push(
+            <a
+              key={`${keyPrefix}-a-${partIdx++}`}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-[#9A7B2F] underline decoration-[#C9A94E]/60 underline-offset-2 hover:text-[#785b38] transition-colors"
+            >
+              {label}
+            </a>
+          );
+        }
+      }
+    }
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+
+function renderArticleBody(content: string): React.ReactNode[] {
+  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  const elements: React.ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const raw = lines[i];
+    const line = raw.trim();
+
+    if (!line) {
+      i++;
+      continue;
+    }
+
+    if (line.startsWith('### ')) {
+      elements.push(
+        <h3 key={`h3-${i}`} className="font-display font-medium text-lg sm:text-xl text-[#1A1A1A] pt-3">
+          {renderInlineMarkdown(line.slice(4), `h3-${i}`)}
+        </h3>
+      );
+      i++;
+      continue;
+    }
+
+    if (line.startsWith('## ')) {
+      elements.push(
+        <h2 key={`h2-${i}`} className="font-display font-semibold text-xl sm:text-2xl text-[#1A1A1A] pt-5 border-t border-[#EFECE6]/70">
+          {renderInlineMarkdown(line.slice(3), `h2-${i}`)}
+        </h2>
+      );
+      i++;
+      continue;
+    }
+
+    if (/^-\s+/.test(line)) {
+      const items: string[] = [];
+      const start = i;
+      while (i < lines.length) {
+        const cur = lines[i].trim();
+        if (/^-\s+/.test(cur)) {
+          items.push(cur.replace(/^-\s+/, ''));
+          i++;
+        } else {
+          break;
+        }
+      }
+      elements.push(
+        <ul key={`ul-${start}`} className="list-disc pl-5 space-y-2 marker:text-[#9A7B2F]">
+          {items.map((item, idx) => (
+            <li key={`ul-${start}-${idx}`}>{renderInlineMarkdown(item, `ul-${start}-${idx}`)}</li>
+          ))}
+        </ul>
+      );
+      continue;
+    }
+
+    if (/^\d+\.\s+/.test(line)) {
+      const items: string[] = [];
+      const start = i;
+      while (i < lines.length) {
+        const cur = lines[i].trim();
+        if (/^\d+\.\s+/.test(cur)) {
+          items.push(cur.replace(/^\d+\.\s+/, ''));
+          i++;
+        } else {
+          break;
+        }
+      }
+      elements.push(
+        <ol key={`ol-${start}`} className="list-decimal pl-5 space-y-2 marker:text-[#9A7B2F] marker:font-medium">
+          {items.map((item, idx) => (
+            <li key={`ol-${start}-${idx}`}>{renderInlineMarkdown(item, `ol-${start}-${idx}`)}</li>
+          ))}
+        </ol>
+      );
+      continue;
+    }
+
+    const paraLines: string[] = [line];
+    const start = i;
+    i++;
+    while (i < lines.length) {
+      const next = lines[i].trim();
+      if (!next || next.startsWith('#') || /^-\s+/.test(next) || /^\d+\.\s+/.test(next)) break;
+      paraLines.push(next);
+      i++;
+    }
+    elements.push(
+      <p key={`p-${start}`}>{renderInlineMarkdown(paraLines.join(' '), `p-${start}`)}</p>
+    );
+  }
+
+  return elements;
+}
+
 export default function BlogDetailClient({
   post,
   relatedPosts,
@@ -105,28 +256,13 @@ export default function BlogDetailClient({
         </div>
 
         {/* Article Content */}
-        <article className="text-[#5C554D] text-sm sm:text-base leading-relaxed font-light space-y-6">
-          <p className="font-medium text-[#1A1A1A] text-base sm:text-lg italic">
-            &ldquo;{post.excerpt}&rdquo;
-          </p>
-
-          <p>
-            Achieving flawless, glowing skin doesn&apos;t always require a trip to an expensive spa or salon. With a curated, high-performance skincare routine using authentic products, you can easily replicate professional results at home. Understanding your skin type and using premium products tailored to your needs is the first step toward revealing your natural radiance.
-          </p>
-
-          <h3 className="font-display font-medium text-xl text-[#1A1A1A] pt-4">1. Understand Your Skin Needs</h3>
-          <p>
-            Skincare is not one-size-fits-all. Oily skin benefits from pore-minimizing serums containing ingredients like Niacinamide and salicylic acid, while dry skin needs intense hydration from hyaluronic acid and natural facial oils. For combination skin, balancing oil production on the T-zone while hydrating dry cheeks is key. Sensitive skin requires soothing, botanical formulations that strengthen the skin barrier without causing redness.
-          </p>
-
-          <h3 className="font-display font-medium text-xl text-[#1A1A1A] pt-4">2. The Magic of Curated Facial Kits</h3>
-          <p>
-            Facial kits are excellent because they provide a structured, step-by-step skincare treatment. From deep cleansing to exfoliation, massage, and mask treatments, each step prepares the skin for the next, ensuring maximum absorption of active nutrients. Regular at-home facials (once or twice a month) help remove dead skin cells, stimulate blood circulation, and speed up cellular renewal.
-          </p>
-
-          <p>
-            For best results, always perform a patch test when trying new formulations, stay consistent with your daily morning and night routines, and never skip SPF protection during the day.
-          </p>
+        <article className="text-[#5C554D] text-sm sm:text-base leading-relaxed font-light space-y-5">
+          {post.excerpt && (
+            <p className="font-medium text-[#1A1A1A] text-base sm:text-lg italic border-l-2 border-[#C9A94E] pl-4">
+              {post.excerpt}
+            </p>
+          )}
+          {post.content ? renderArticleBody(post.content) : null}
         </article>
 
         {/* Auto-linked Related Products */}

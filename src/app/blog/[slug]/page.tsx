@@ -74,7 +74,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const supabase = createPublicClient();
   const { data: post } = await supabase
     .from('blog_posts')
-    .select('title, excerpt, content, cover_image, author_name, published_at, updated_at, created_at, is_published, meta_title, meta_description, primary_keyword')
+    .select('title, excerpt, content, cover_image, published_at, updated_at, created_at, is_published, meta_title, meta_description, primary_keyword')
     .eq('slug', slug)
     .single();
 
@@ -93,7 +93,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     type: 'article',
     publishedTime: post.published_at || post.created_at || undefined,
     modifiedTime: post.updated_at || post.published_at || post.created_at || undefined,
-    authors: post.author_name ? [post.author_name] : undefined,
+    authors: ['Beauty Looks Mumbai Team'],
     keywords: post.primary_keyword ? [post.primary_keyword] : undefined,
   });
 }
@@ -112,6 +112,9 @@ export default async function BlogPostDetailPage({ params }: { params: Promise<{
     notFound();
   }
 
+  const estimateReadTime = (text?: string | null) =>
+    Math.max(2, Math.ceil(((text || '').trim().split(/\s+/).filter(Boolean).length) / 180));
+
   const mappedPost = {
     id: postData.id,
     title: postData.title,
@@ -119,9 +122,9 @@ export default async function BlogPostDetailPage({ params }: { params: Promise<{
     content: postData.content,
     excerpt: postData.excerpt,
     coverImage: postData.cover_image,
-    authorName: postData.author_name,
+    authorName: 'Beauty Looks Mumbai Team',
     isPublished: postData.is_published,
-    readTime: postData.read_time,
+    readTime: estimateReadTime(postData.content),
     publishedAt: new Date(postData.published_at || postData.created_at).toLocaleDateString('en-IN', {
       year: 'numeric',
       month: 'short',
@@ -160,9 +163,9 @@ export default async function BlogPostDetailPage({ params }: { params: Promise<{
     content: b.content,
     excerpt: b.excerpt,
     coverImage: b.cover_image,
-    authorName: b.author_name,
+    authorName: 'Beauty Looks Mumbai Team',
     isPublished: b.is_published,
-    readTime: b.read_time,
+    readTime: estimateReadTime(b.content),
     publishedAt: new Date(b.published_at || b.created_at).toLocaleDateString('en-IN', {
       year: 'numeric',
       month: 'short',
@@ -178,7 +181,7 @@ export default async function BlogPostDetailPage({ params }: { params: Promise<{
           slug: postData.slug,
           description: postData.excerpt || postData.content,
           image: postData.cover_image,
-          authorName: postData.author_name,
+          authorName: 'Beauty Looks Mumbai Team',
           publishedAt: postData.published_at || postData.created_at,
           updatedAt: postData.updated_at || postData.published_at || postData.created_at,
         })}
