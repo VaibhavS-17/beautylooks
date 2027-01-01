@@ -106,7 +106,32 @@ export async function signUp(formData: FormData) {
 
   if (error) {
     console.error('Sign up error:', error.message);
+    if (
+      error.code === 'user_already_exists' ||
+      error.code === 'email_exists' ||
+      /already\s+(registered|exists)/i.test(error.message)
+    ) {
+      return {
+        error: 'Email already exists. Please login.',
+        alreadyExists: true,
+        email: normalizedEmail,
+      };
+    }
     return { error: 'Could not create account. Please try again.' };
+  }
+
+  // When email confirmation is enabled, Supabase returns a fake user object with an
+  // empty identities array instead of an error if the email is already registered.
+  if (
+    data.user &&
+    Array.isArray(data.user.identities) &&
+    data.user.identities.length === 0
+  ) {
+    return {
+      error: 'Email already exists. Please login.',
+      alreadyExists: true,
+      email: normalizedEmail,
+    };
   }
 
   // Only upsert profile immediately when a session is active (email confirmation disabled).

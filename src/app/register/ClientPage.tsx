@@ -14,16 +14,17 @@ import {
   UserPlus,
   Loader2,
   CheckCircle2,
+  AlertCircle,
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { signUp } from '@/app/actions/auth';
 import { createClient } from '@/lib/supabase/client';
 
-type SignupModalState = {
-  requiresEmailVerification: boolean;
-  email: string;
-} | null;
+type SignupModalState =
+  | { type: 'success'; requiresEmailVerification: boolean; email: string }
+  | { type: 'exists'; email: string }
+  | null;
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -31,7 +32,7 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [successModal, setSuccessModal] = useState<SignupModalState>(null);
+  const [modal, setModal] = useState<SignupModalState>(null);
 
   const handleRegister = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -58,6 +59,15 @@ export default function RegisterPage() {
 
     try {
       const result = await signUp(formData);
+      if (result?.alreadyExists) {
+        const email = result.email || String(formData.get('email') || '');
+        const msg = 'Email already exists. Please login.';
+        setError(msg);
+        setModal({ type: 'exists', email });
+        toast.error(msg);
+        return;
+      }
+
       if (result?.error) {
         setError(result.error);
         toast.error(result.error);
@@ -66,7 +76,8 @@ export default function RegisterPage() {
 
       if (result?.success) {
         const requiresEmailVerification = Boolean(result.requiresEmailVerification);
-        setSuccessModal({
+        setModal({
+          type: 'success',
           requiresEmailVerification,
           email: result.email || String(formData.get('email') || ''),
         });
@@ -116,8 +127,8 @@ export default function RegisterPage() {
   };
 
   const handleModalContinue = () => {
-    if (!successModal) return;
-    if (successModal.requiresEmailVerification) {
+    if (!modal) return;
+    if (modal.type === 'exists' || modal.requiresEmailVerification) {
       router.push('/login');
     } else {
       router.push('/account');
@@ -127,46 +138,60 @@ export default function RegisterPage() {
 
   return (
     <div className="w-full min-h-screen flex flex-col md:flex-row bg-primary">
-      {/* Success Modal Popup */}
-      {successModal && (
+      {/* Status Modal Popup */}
+      {modal && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-labelledby="signup-success-title"
+          aria-labelledby="signup-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200"
         >
           <div className="relative w-full max-w-md bg-white rounded-2xl border border-border shadow-2xl p-6 sm:p-8 text-center space-y-5">
             <button
               type="button"
-              onClick={() => setSuccessModal(null)}
+              onClick={() => setModal(null)}
               aria-label="Close"
               className="absolute top-4 right-4 text-text-muted hover:text-text-main transition-colors"
             >
               <X size={20} />
             </button>
 
-            <div className="mx-auto w-14 h-14 rounded-full bg-green-50 border border-green-200 flex items-center justify-center text-green-600">
-              <CheckCircle2 size={28} />
+            <div
+              className={`mx-auto w-14 h-14 rounded-full border flex items-center justify-center ${
+                modal.type === 'exists'
+                  ? 'bg-amber-50 border-amber-200 text-amber-600'
+                  : 'bg-green-50 border-green-200 text-green-600'
+              }`}
+            >
+              {modal.type === 'exists' ? <AlertCircle size={28} /> : <CheckCircle2 size={28} />}
             </div>
 
             <div className="space-y-2">
-              <h3 id="signup-success-title" className="font-serif text-2xl text-text-main">
-                {successModal.requiresEmailVerification
+              <h3 id="signup-modal-title" className="font-serif text-2xl text-text-main">
+                {modal.type === 'exists'
+                  ? 'Email Already Exists'
+                  : modal.requiresEmailVerification
                   ? 'Verify Your Email'
                   : 'Account Created!'}
               </h3>
               <p className="text-sm text-text-muted leading-relaxed">
-                {successModal.requiresEmailVerification ? (
+                {modal.type === 'exists' ? (
                   <>
-                    If <span className="font-medium text-text-main">{successModal.email}</span> is
-                    new, we&apos;ve sent a verification link. Check your inbox (and spam folder) to
-                    activate your account, or sign in if you already have one.
+                    An account with{' '}
+                    <span className="font-medium text-text-main">{modal.email}</span> already
+                    exists. Please login to access your account.
+                  </>
+                ) : modal.requiresEmailVerification ? (
+                  <>
+                    We&apos;ve sent a verification link to{' '}
+                    <span className="font-medium text-text-main">{modal.email}</span>. Please check
+                    your inbox (and spam folder) to activate your account before signing in.
                   </>
                 ) : (
                   <>
                     Your account{' '}
-                    {successModal.email && (
-                      <span className="font-medium text-text-main">({successModal.email})</span>
+                    {modal.email && (
+                      <span className="font-medium text-text-main">({modal.email})</span>
                     )}{' '}
                     has been created successfully. Welcome to Beauty Looks Mumbai!
                   </>
@@ -180,11 +205,15 @@ export default function RegisterPage() {
                 onClick={handleModalContinue}
                 className="w-full btn-primary py-3 text-sm font-medium tracking-wide rounded-xl"
               >
-                {successModal.requiresEmailVerification ? 'Go to Sign In' : 'Go to My Account'}
+                {modal.type === 'exists'
+                  ? 'Go to Login'
+                  : modal.requiresEmailVerification
+                  ? 'Go to Sign In'
+                  : 'Go to My Account'}
               </button>
               <button
                 type="button"
-                onClick={() => setSuccessModal(null)}
+                onClick={() => setModal(null)}
                 className="w-full btn-secondary py-2.5 text-xs font-medium tracking-wide rounded-xl"
               >
                 Close
