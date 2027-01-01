@@ -57,7 +57,7 @@ export default function ContactPage() {
               </div>
               <h3 className="text-sm font-bold text-text-main mb-1">Flagship Studio</h3>
               <p className="text-xs text-text-muted font-light leading-relaxed">
-                Bandra West, Mumbai<br />Maharashtra 400050, India
+                Mulund West, Mumbai<br />Maharashtra 400080, India
               </p>
             </div>
 

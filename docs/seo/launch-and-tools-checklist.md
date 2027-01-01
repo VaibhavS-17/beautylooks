@@ -4,6 +4,18 @@ You can do all of this for **₹0** once your site is live on `https://beautyloo
 
 ---
 
+## 0. Match Primary Domain in Vercel (Critical — 2 min)
+
+Make sure your **primary domain** in Vercel matches `NEXT_PUBLIC_APP_URL` (`https://beautylooksmumbai.in`) with **no redirect loop**:
+
+1. Open **Vercel → Project Settings → Domains**.
+2. Set **`beautylooksmumbai.in`** (without `www`) as the primary domain, and redirect **`www.beautylooksmumbai.in` → `beautylooksmumbai.in`** (308).
+3. If you prefer `www` as primary instead, set `NEXT_PUBLIC_APP_URL=https://www.beautylooksmumbai.in` in Vercel and redeploy.
+
+> **Why this matters:** Your canonical tags, `sitemap.xml`, `robots.txt`, and Google Merchant feed all point to `NEXT_PUBLIC_APP_URL`. If that URL redirects to `www`, Google sees a canonical/redirect mismatch and slows down indexing.
+
+---
+
 ## 1. Google Search Console (Do This First! — 10 min)
 
 Think of this as your direct line to Google.
