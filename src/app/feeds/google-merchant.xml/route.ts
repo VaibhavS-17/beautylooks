@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createPublicClient } from '@/lib/supabase/public';
 import {
   SITE_URL,
@@ -41,6 +42,13 @@ interface RawFeedProduct {
   categories?: RawFeedRelation | RawFeedRelation[] | null;
 }
 
+function buildMerchantItemId(product: { id: string; sku?: string | null; slug: string }): string {
+  const raw = (product.sku?.trim() || product.slug.toUpperCase()).trim();
+  if (raw.length <= 50) return raw;
+  const hash = createHash('sha256').update(product.id || raw).digest('hex').slice(0, 8).toUpperCase();
+  return `${raw.slice(0, 41).replace(/-+$/, '')}-${hash}`;
+}
+
 function unwrapName(rel?: RawFeedRelation | RawFeedRelation[] | null): string | null {
   if (!rel) return null;
   const item = Array.isArray(rel) ? rel[0] : rel;
@@ -80,7 +88,7 @@ export async function GET() {
       const effectivePrice = hasSale ? p.sale_price! : regularPrice;
       const shippingCost = effectivePrice >= FREE_SHIPPING_THRESHOLD ? 0 : FLAT_SHIPPING_FEE;
       const availability = (p.stock_quantity ?? 0) > 0 ? 'in_stock' : 'out_of_stock';
-      const itemId = p.sku?.trim() || p.slug.toUpperCase();
+      const itemId = buildMerchantItemId(p);
       const hasValidGtin = !!p.gtin && /^[0-9]{8,14}$/.test(p.gtin.trim());
       const desc =
         truncateMeta(p.short_description || p.description, 4900) ||
