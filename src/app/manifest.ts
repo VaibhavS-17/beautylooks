@@ -9,12 +9,18 @@ export default function manifest(): MetadataRoute.Manifest {
       'Simple • Genuine • Affordable. Shop 100% authentic salon-grade facial kits, serums, face masks, and cosmetics online in India with fast delivery from Mumbai.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#ffffff',
+    background_color: '#0C0A09',
     theme_color: '#0C0A09',
     icons: [
       {
-        src: '/icon.png',
-        sizes: '1024x1024',
+        src: '/icon-192.png',
+        sizes: '192x192',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: '/icon-512.png',
+        sizes: '512x512',
         type: 'image/png',
         purpose: 'any',
       },

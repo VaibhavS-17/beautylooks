@@ -3,7 +3,14 @@ import type { Metadata } from 'next';
 const RAW_SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://beautylooksmumbai.in';
 export const SITE_URL = RAW_SITE_URL.replace(/\/+$/, '');
 export const SITE_NAME = 'Beauty Looks Mumbai';
-export const DEFAULT_OG_IMAGE = '/opengraph-image';
+export const SITE_ALTERNATE_NAMES = [
+  'Beauty Looks',
+  'BeautyLooks Mumbai',
+  'beautylooksmumbai.in',
+];
+export const DEFAULT_OG_IMAGE = '/opengraph-image.png';
+export const DEFAULT_OG_IMAGE_WIDTH = 1200;
+export const DEFAULT_OG_IMAGE_HEIGHT = 630;
 export const DEFAULT_LOGO_PATH = '/images/brand/logo.png';
 export const STORE_EMAIL = 'hello@beautylooksmumbai.in';
 export const STORE_PINCODE = process.env.SHIPROCKET_PICKUP_POSTCODE || '400080';
@@ -78,6 +85,7 @@ export function buildPageMetadata({
 }: BuildPageMetadataInput): Metadata {
   const canonicalUrl = absoluteUrl(path);
   const cleanDesc = truncateMeta(description, 160);
+  const usingDefaultImage = !image;
   const ogImageUrl = absoluteUrl(image || DEFAULT_OG_IMAGE);
   const socialTitle = title.includes(SITE_NAME) ? title : `${title} | ${SITE_NAME}`;
 
@@ -100,6 +108,9 @@ export function buildPageMetadata({
         {
           url: ogImageUrl,
           alt: socialTitle,
+          ...(usingDefaultImage
+            ? { width: DEFAULT_OG_IMAGE_WIDTH, height: DEFAULT_OG_IMAGE_HEIGHT }
+            : {}),
         },
       ],
       ...(type === 'article' && publishedTime ? { publishedTime } : {}),
@@ -137,8 +148,14 @@ export function buildOrganizationJsonLd(input?: string | OrganizationSchemaOptio
     '@type': 'OnlineStore',
     '@id': `${SITE_URL}/#organization`,
     name: SITE_NAME,
+    alternateName: SITE_ALTERNATE_NAMES,
     url: SITE_URL,
-    logo: absoluteUrl(DEFAULT_LOGO_PATH),
+    logo: {
+      '@type': 'ImageObject',
+      url: absoluteUrl(DEFAULT_LOGO_PATH),
+      width: 512,
+      height: 512,
+    },
     image: absoluteUrl(DEFAULT_OG_IMAGE),
     description:
       '100% genuine salon-grade skincare, facial kits, serums, face masks, and cosmetics delivered across Mumbai and all of India.',
@@ -177,6 +194,7 @@ export function buildWebSiteJsonLd() {
     '@type': 'WebSite',
     '@id': `${SITE_URL}/#website`,
     name: SITE_NAME,
+    alternateName: SITE_ALTERNATE_NAMES,
     url: SITE_URL,
     inLanguage: 'en-IN',
     publisher: {

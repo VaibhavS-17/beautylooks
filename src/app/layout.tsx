@@ -10,6 +10,8 @@ import {
   SITE_URL,
   SITE_NAME,
   DEFAULT_OG_IMAGE,
+  DEFAULT_OG_IMAGE_WIDTH,
+  DEFAULT_OG_IMAGE_HEIGHT,
   absoluteUrl,
   buildOrganizationJsonLd,
   buildWebSiteJsonLd,
@@ -51,6 +53,8 @@ export const metadata: Metadata = {
     'Simple • Genuine • Affordable. Shop 100% authentic salon-grade facial kits, serums, face masks, and cosmetics online in India with fast delivery from Mumbai.',
   keywords: [
     'beauty looks mumbai',
+    'beautylooks mumbai',
+    'beauty looks',
     'skincare online india',
     'facial kits mumbai',
     'genuine cosmetics india',
@@ -82,6 +86,8 @@ export const metadata: Metadata = {
     images: [
       {
         url: absoluteUrl(DEFAULT_OG_IMAGE),
+        width: DEFAULT_OG_IMAGE_WIDTH,
+        height: DEFAULT_OG_IMAGE_HEIGHT,
         alt: `${SITE_NAME} — Genuine Skincare & Cosmetics`,
       },
     ],

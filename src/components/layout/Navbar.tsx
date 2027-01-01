@@ -148,13 +148,13 @@ export default function Navbar({ categories = [] }: { categories?: { id: string,
 
               {/* Logo Section for Mobile Layout */}
               <Link href="/" className="absolute left-1/2 transform -translate-x-1/2 flex md:hidden items-center gap-2 group flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm">
-                <div className="relative h-8 w-8 rounded-full overflow-hidden border border-[var(--color-accent)]/20 shadow-sm shrink-0 bg-white p-0.5">
+                <div className="relative h-8 w-8 rounded-full overflow-hidden border border-[var(--color-accent)]/30 shadow-sm shrink-0 bg-black">
                   <Image
                     src="/images/brand/logo.png"
                     alt="Beauty Looks Logo"
                     fill
                     sizes="32px"
-                    className="object-cover rounded-full"
+                    className="object-contain p-0.5 rounded-full"
                     priority
                   />
                 </div>

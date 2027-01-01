@@ -339,7 +339,7 @@ export default function HomeClient({ featuredProducts, categories, blogPosts, si
             <span className="font-serif italic font-normal text-accent">Professional Beauty Care</span>
           </h2>
           <p className="text-sm sm:text-base text-text-muted font-light leading-relaxed max-w-2xl mx-auto">
-            Founded with a commitment to transparency in Mumbai&apos;s beauty landscape, we curate 100% authentic salon-grade skincare, professional facial kits, and restorative hair care directly from official distributors. No middlemen, no counterfeit stock — simply genuine formulations delivered directly to your doorstep.
+            At <strong className="font-medium text-text-main">Beauty Looks Mumbai</strong>, we bring transparency to Mumbai&apos;s beauty landscape by curating 100% authentic salon-grade skincare, professional facial kits, and restorative hair care directly from official distributors. No middlemen, no counterfeit stock — simply genuine formulations delivered directly to your doorstep across Mumbai and India.
           </p>
         </div>
       </section>
