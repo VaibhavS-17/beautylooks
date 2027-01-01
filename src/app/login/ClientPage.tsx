@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Eye, EyeOff, Mail, Lock, LogIn, Loader2, KeyRound, CheckCircle2, X, Send } from 'lucide-react';
@@ -20,6 +20,20 @@ export default function LoginPage() {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotError, setForgotError] = useState<string | null>(null);
   const [forgotSuccess, setForgotSuccess] = useState(false);
+
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const errorCode = hashParams.get('error_code') || query.get('error');
+
+    if (errorCode === 'otp_expired') {
+      setError('This reset or verification link has expired or was already used. Please request a new one.');
+    } else if (errorCode === 'too_many_requests') {
+      setError('Too many attempts. Please wait a minute and try again.');
+    } else if (errorCode === 'auth' || hashParams.get('error') === 'access_denied') {
+      setError('Authentication link could not be verified. Please try again or request a new link.');
+    }
+  }, []);
 
   const handleLogin = async (formData: FormData) => {
     setError(null);
