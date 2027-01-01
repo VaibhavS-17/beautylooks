@@ -3,35 +3,88 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Eye, EyeOff, Mail, Lock, User, Phone, UserPlus, Loader2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import {
+  Eye,
+  EyeOff,
+  Mail,
+  Lock,
+  User,
+  Phone,
+  UserPlus,
+  Loader2,
+  CheckCircle2,
+  X,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
 import { signUp } from '@/app/actions/auth';
 import { createClient } from '@/lib/supabase/client';
 
+type SignupModalState = {
+  requiresEmailVerification: boolean;
+  email: string;
+} | null;
+
 export default function RegisterPage() {
+  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [successModal, setSuccessModal] = useState<SignupModalState>(null);
 
-  const handleRegister = async (formData: FormData) => {
-    const password = formData.get('password') as string;
-    const confirmPassword = formData.get('confirmPassword') as string;
+  const handleRegister = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    const password = String(formData.get('password') || '');
+    const confirmPassword = String(formData.get('confirmPassword') || '');
 
     if (password !== confirmPassword) {
-      setError('Passwords do not match.');
+      const msg = 'Passwords do not match.';
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (password.length < 8) {
+      const msg = 'Password must be at least 8 characters.';
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
     setError(null);
     setLoading(true);
-    const result = await signUp(formData);
-    if (result?.error) {
-      setError(result.error);
+
+    try {
+      const result = await signUp(formData);
+      if (result?.error) {
+        setError(result.error);
+        toast.error(result.error);
+        return;
+      }
+
+      if (result?.success) {
+        const requiresEmailVerification = Boolean(result.requiresEmailVerification);
+        setSuccessModal({
+          requiresEmailVerification,
+          email: result.email || String(formData.get('email') || ''),
+        });
+        toast.success(
+          requiresEmailVerification
+            ? 'Account created! Please check your email to verify.'
+            : 'Account created successfully! Welcome to Beauty Looks.'
+        );
+      } else {
+        const msg = 'Could not create account. Please try again.';
+        setError(msg);
+        toast.error(msg);
+      }
+    } catch {
+      const msg = 'Something went wrong while creating your account. Please try again.';
+      setError(msg);
+      toast.error(msg);
+    } finally {
       setLoading(false);
     }
   };
@@ -39,23 +92,108 @@ export default function RegisterPage() {
   const handleGoogleLogin = async () => {
     setError(null);
     setGoogleLoading(true);
-    const supabase = createClient();
-    
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
+    try {
+      const supabase = createClient();
 
-    if (error) {
-      setError(error.message);
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+
+      if (error) {
+        setError(error.message);
+        toast.error(error.message);
+        setGoogleLoading(false);
+      }
+    } catch {
+      const msg = 'Failed to initialize Google login. Please try again.';
+      setError(msg);
+      toast.error(msg);
       setGoogleLoading(false);
+    }
+  };
+
+  const handleModalContinue = () => {
+    if (!successModal) return;
+    if (successModal.requiresEmailVerification) {
+      router.push('/login');
+    } else {
+      router.push('/account');
+      router.refresh();
     }
   };
 
   return (
     <div className="w-full min-h-screen flex flex-col md:flex-row bg-primary">
+      {/* Success Modal Popup */}
+      {successModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="signup-success-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+        >
+          <div className="relative w-full max-w-md bg-white rounded-2xl border border-border shadow-2xl p-6 sm:p-8 text-center space-y-5">
+            <button
+              type="button"
+              onClick={() => setSuccessModal(null)}
+              aria-label="Close"
+              className="absolute top-4 right-4 text-text-muted hover:text-text-main transition-colors"
+            >
+              <X size={20} />
+            </button>
+
+            <div className="mx-auto w-14 h-14 rounded-full bg-green-50 border border-green-200 flex items-center justify-center text-green-600">
+              <CheckCircle2 size={28} />
+            </div>
+
+            <div className="space-y-2">
+              <h3 id="signup-success-title" className="font-serif text-2xl text-text-main">
+                {successModal.requiresEmailVerification
+                  ? 'Verify Your Email'
+                  : 'Account Created!'}
+              </h3>
+              <p className="text-sm text-text-muted leading-relaxed">
+                {successModal.requiresEmailVerification ? (
+                  <>
+                    If <span className="font-medium text-text-main">{successModal.email}</span> is
+                    new, we&apos;ve sent a verification link. Check your inbox (and spam folder) to
+                    activate your account, or sign in if you already have one.
+                  </>
+                ) : (
+                  <>
+                    Your account{' '}
+                    {successModal.email && (
+                      <span className="font-medium text-text-main">({successModal.email})</span>
+                    )}{' '}
+                    has been created successfully. Welcome to Beauty Looks Mumbai!
+                  </>
+                )}
+              </p>
+            </div>
+
+            <div className="pt-2 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={handleModalContinue}
+                className="w-full btn-primary py-3 text-sm font-medium tracking-wide rounded-xl"
+              >
+                {successModal.requiresEmailVerification ? 'Go to Sign In' : 'Go to My Account'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSuccessModal(null)}
+                className="w-full btn-secondary py-2.5 text-xs font-medium tracking-wide rounded-xl"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Left Side: Brand Editorial Image (Hidden on mobile) */}
       <div className="hidden md:block md:w-1/2 relative min-h-screen">
         <Image
@@ -113,7 +251,7 @@ export default function RegisterPage() {
             </div>
           )}
 
-          <form action={handleRegister} className="space-y-4">
+          <form onSubmit={handleRegister} className="space-y-4">
             {/* Name */}
             <div className="flex flex-col space-y-1.5">
               <label className="text-xs text-text-muted font-medium tracking-wider uppercase">Full Name</label>
@@ -123,7 +261,7 @@ export default function RegisterPage() {
                   name="fullName"
                   placeholder="e.g. Priya Sharma"
                   required
-                  className="w-full text-sm pl-11 py-3 bg-white border border-border focus:border-accent focus:ring-1 focus:ring-accent rounded-sm transition-all text-text-main placeholder:text-text-muted/40"
+                  className="w-full text-sm pl-11 pr-4 py-3 bg-white border border-border focus:border-accent focus:ring-1 focus:ring-accent rounded-sm transition-all text-text-main placeholder:text-text-muted/40"
                 />
                 <User className="absolute left-4 top-3.5 text-text-muted/60" size={18} />
               </div>
@@ -138,7 +276,7 @@ export default function RegisterPage() {
                   name="email"
                   placeholder="e.g. priya@example.com"
                   required
-                  className="w-full text-sm pl-11 py-3 bg-white border border-border focus:border-accent focus:ring-1 focus:ring-accent rounded-sm transition-all text-text-main placeholder:text-text-muted/40"
+                  className="w-full text-sm pl-11 pr-4 py-3 bg-white border border-border focus:border-accent focus:ring-1 focus:ring-accent rounded-sm transition-all text-text-main placeholder:text-text-muted/40"
                 />
                 <Mail className="absolute left-4 top-3.5 text-text-muted/60" size={18} />
               </div>
@@ -153,7 +291,7 @@ export default function RegisterPage() {
                   name="phone"
                   placeholder="e.g. 9876543210"
                   required
-                  className="w-full text-sm pl-11 py-3 bg-white border border-border focus:border-accent focus:ring-1 focus:ring-accent rounded-sm transition-all text-text-main placeholder:text-text-muted/40"
+                  className="w-full text-sm pl-11 pr-4 py-3 bg-white border border-border focus:border-accent focus:ring-1 focus:ring-accent rounded-sm transition-all text-text-main placeholder:text-text-muted/40"
                 />
                 <Phone className="absolute left-4 top-3.5 text-text-muted/60" size={18} />
               </div>
@@ -166,9 +304,9 @@ export default function RegisterPage() {
                 <input
                   type={showPassword ? 'text' : 'password'}
                   name="password"
-                  placeholder="••••••••"
+                  placeholder="Minimum 8 characters"
                   required
-                  minLength={6}
+                  minLength={8}
                   className="w-full text-sm pl-11 pr-12 py-3 bg-white border border-border focus:border-accent focus:ring-1 focus:ring-accent rounded-sm transition-all text-text-main placeholder:text-text-muted/40"
                 />
                 <Lock className="absolute left-4 top-3.5 text-text-muted/60" size={18} />
@@ -189,10 +327,10 @@ export default function RegisterPage() {
                 <input
                   type={showPassword ? 'text' : 'password'}
                   name="confirmPassword"
-                  placeholder="••••••••"
+                  placeholder="Re-enter your password"
                   required
-                  minLength={6}
-                  className="w-full text-sm pl-11 py-3 bg-white border border-border focus:border-accent focus:ring-1 focus:ring-accent rounded-sm transition-all text-text-main placeholder:text-text-muted/40"
+                  minLength={8}
+                  className="w-full text-sm pl-11 pr-4 py-3 bg-white border border-border focus:border-accent focus:ring-1 focus:ring-accent rounded-sm transition-all text-text-main placeholder:text-text-muted/40"
                 />
                 <Lock className="absolute left-4 top-3.5 text-text-muted/60" size={18} />
               </div>
@@ -215,6 +353,7 @@ export default function RegisterPage() {
           </div>
 
           <button
+            type="button"
             onClick={handleGoogleLogin}
             disabled={googleLoading}
             className="w-full btn-secondary text-sm font-medium py-3 flex items-center justify-center space-x-3 rounded-sm shadow-sm hover:shadow transition-all disabled:opacity-60 disabled:cursor-not-allowed"

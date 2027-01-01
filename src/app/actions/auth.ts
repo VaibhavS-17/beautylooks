@@ -90,11 +90,13 @@ export async function signUp(formData: FormData) {
     return { error: 'Too many signup attempts. Please try again later.' };
   }
 
+  const origin = (process.env.NEXT_PUBLIC_APP_URL || 'https://beautylooksmumbai.in').replace(/\/+$/, '');
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email: normalizedEmail,
     password: parsed.data.password,
     options: {
+      emailRedirectTo: `${origin}/auth/callback?next=/account`,
       data: {
         full_name: parsed.data.fullName,
         phone: parsed.data.phone,
@@ -107,16 +109,30 @@ export async function signUp(formData: FormData) {
     return { error: 'Could not create account. Please try again.' };
   }
 
-  if (data.user) {
-    await supabase.from('profiles').upsert({
+  // Only upsert profile immediately when a session is active (email confirmation disabled).
+  // When confirmation is required, AccountLayout creates the profile after verification/sign-in.
+  if (data.user && data.session) {
+    const { error: profileError } = await supabase.from('profiles').upsert({
       id: data.user.id,
       full_name: parsed.data.fullName,
       phone: parsed.data.phone || null,
     });
+    if (profileError) {
+      console.error('Sign up profile upsert error:', profileError.message);
+    }
+    revalidatePath('/', 'layout');
+    return {
+      success: true,
+      requiresEmailVerification: false,
+      email: normalizedEmail,
+    };
   }
 
-  revalidatePath('/', 'layout');
-  redirect('/account');
+  return {
+    success: true,
+    requiresEmailVerification: true,
+    email: normalizedEmail,
+  };
 }
 
 export async function signOut() {
