@@ -231,7 +231,27 @@ export async function createRazorpayOrder(data: {
       razorpayOrderId = rpOrder.id;
     }
 
-    // 6. Create order in DB (user_id strictly from verified supabase.auth.getUser())
+    // 6. Ensure profile exists for logged-in users (orders.user_id references profiles.id)
+    if (user) {
+      const { error: profileError } = await adminClient.from('profiles').upsert(
+        {
+          id: user.id,
+          full_name:
+            user.user_metadata?.full_name ||
+            parsed.data.shippingAddress.fullName ||
+            user.email?.split('@')[0] ||
+            'User',
+          phone: user.user_metadata?.phone || parsed.data.shippingAddress.phone || null,
+          avatar_url: user.user_metadata?.avatar_url || null,
+        },
+        { onConflict: 'id', ignoreDuplicates: true }
+      );
+      if (profileError) {
+        console.error('Ensure Profile Error:', profileError);
+      }
+    }
+
+    // Create order in DB (user_id strictly from verified supabase.auth.getUser())
     const { data: order, error: orderError } = await adminClient
       .from('orders')
       .insert({
@@ -253,7 +273,7 @@ export async function createRazorpayOrder(data: {
         error: 'Failed to save order to database.',
       };
     }
-
+    
     // 7. Insert order items
     if (products && products.length > 0) {
       const orderItemsToInsert = aggregatedItems.map((item) => {
