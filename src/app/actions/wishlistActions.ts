@@ -9,7 +9,7 @@ const uuidArraySchema = z.array(z.string().uuid()).max(200);
 export async function syncWishlistWithDB(localProductIds: string[]) {
   const parsed = uuidArraySchema.safeParse(localProductIds);
   if (!parsed.success) {
-    return { success: false, error: 'Invalid wishlist data.' };
+    return { success: false, error: 'Please refresh and try again.' };
   }
 
   const supabase = await createClient();
@@ -17,7 +17,7 @@ export async function syncWishlistWithDB(localProductIds: string[]) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) return { success: false, error: 'Not authenticated' };
+  if (!user) return { success: false, error: 'Please sign in to continue.' };
 
   try {
     const { data: dbItems, error: fetchError } = await supabase

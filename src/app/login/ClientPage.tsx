@@ -31,7 +31,7 @@ export default function LoginPage() {
     } else if (errorCode === 'too_many_requests') {
       setError('Too many attempts. Please wait a minute and try again.');
     } else if (errorCode === 'auth' || hashParams.get('error') === 'access_denied') {
-      setError('Authentication link could not be verified. Please try again or request a new link.');
+      setError('This link did not work or has expired. Please request a new one.');
     }
   }, []);
 
@@ -81,7 +81,7 @@ export default function LoginPage() {
       }
     } catch {
       console.error('Google OAuth Error');
-      setError('Failed to initialize Google login. Please try again.');
+      setError("Couldn't open Google sign-in right now. Please try again.");
     } finally {
       setGoogleLoading(false);
     }

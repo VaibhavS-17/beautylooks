@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
 import CategoriesTab from '../tabs/CategoriesTab';
 import { deleteCategory, createCategory, updateCategory } from '@/app/actions/adminActions';
 
@@ -31,33 +32,38 @@ export default function CategoriesClient({ initialCategories }: { initialCategor
     try {
       const res = await deleteCategory(id);
       if (res && res.error) {
-        alert(res.error);
+        toast.error(res.error);
       } else {
-        setCategories(prev => prev.filter(c => c.id !== id));
+        setCategories((prev) => prev.filter((c) => c.id !== id));
+        toast.success('Category deleted.');
         router.refresh();
       }
-    } catch (err) {
-      console.error('Delete category error:', err);
-      alert('An error occurred while deleting category.');
+    } catch {
+      toast.error('Could not delete this category. Please try again.');
     } finally {
       setDeletingCategoryId(null);
     }
   };
 
-  const handleCategorySubmit = async (e: React.FormEvent<HTMLFormElement>, isEdit: boolean) => {
+  const handleCategorySubmit = async (
+    e: React.FormEvent<HTMLFormElement>,
+    isEdit: boolean
+  ): Promise<boolean> => {
     e.preventDefault();
     setLoading(true);
     try {
       const formData = new FormData(e.currentTarget);
       const res = isEdit ? await updateCategory(formData) : await createCategory(formData);
       if (res && res.error) {
-        alert(res.error);
-      } else {
-        router.refresh();
+        toast.error(res.error);
+        return false;
       }
-    } catch (err) {
-      console.error('Submit category error:', err);
-      alert('An error occurred while saving category.');
+      toast.success(isEdit ? 'Category updated.' : 'Category added.');
+      router.refresh();
+      return true;
+    } catch {
+      toast.error('Could not save this category. Please try again.');
+      return false;
     } finally {
       setLoading(false);
     }

@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
 
 interface AdminConfirmationModalProps {
@@ -26,42 +27,59 @@ export default function AdminConfirmationModal({
   onConfirm,
   onClose,
 }: AdminConfirmationModalProps) {
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isLoading) onClose();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isOpen, isLoading, onClose]);
 
-  return (
-    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm animate-fade-in">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-stone-200 relative">
+  if (!isOpen || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 bg-[#1C1917]/40 z-[80] flex items-center justify-center p-4 backdrop-blur-[1px] animate-fade-in"
+      role="alertdialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-5 sm:p-6 border border-[#E8E2DA] relative">
         <button
+          type="button"
           onClick={onClose}
           disabled={isLoading}
-          className="absolute top-4 right-4 p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition-colors"
-          aria-label="Close modal"
+          className="absolute top-4 right-4 p-1.5 rounded-lg text-[#68625B] hover:text-[#1C1917] hover:bg-[#F5F3EF] transition-colors cursor-pointer disabled:opacity-50"
+          aria-label="Close dialog"
         >
-          <X size={18} />
+          <X size={16} />
         </button>
 
-        <div className="flex items-start space-x-4">
-          <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
-            isDanger ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'
-          }`}>
-            <AlertTriangle size={20} />
+        <div className="flex items-start gap-3.5">
+          <div
+            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+              isDanger ? 'bg-rose-50 text-rose-700' : 'bg-[#F5EFE6] text-[#8F6E47]'
+            }`}
+          >
+            <AlertTriangle size={18} />
           </div>
-          <div className="flex-1">
-            <h3 className="font-display font-semibold text-base text-[#1C1917]">
+          <div className="flex-1 min-w-0 pr-5">
+            <h3 className="font-sans font-semibold text-base text-[#1C1917]">
               {title}
             </h3>
-            <p className="mt-2 text-xs text-stone-600 leading-relaxed">
+            <p className="mt-1.5 text-sm text-[#68625B] leading-relaxed">
               {message}
             </p>
           </div>
         </div>
 
-        <div className="mt-6 flex items-center justify-end space-x-3 pt-4 border-t border-stone-100">
+        <div className="mt-6 flex items-center justify-end gap-2.5 pt-4 border-t border-[#E8E2DA]">
           <button
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider text-stone-600 hover:bg-stone-100 transition-colors"
+            className="px-4 py-2 rounded-lg text-sm font-medium text-[#1C1917] bg-white border border-[#E8E2DA] hover:bg-[#F5F3EF] transition-colors cursor-pointer disabled:opacity-50"
           >
             {cancelText}
           </button>
@@ -69,11 +87,11 @@ export default function AdminConfirmationModal({
             type="button"
             onClick={onConfirm}
             disabled={isLoading}
-            className={`px-5 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider text-white shadow-md transition-all flex items-center space-x-2 ${
-              isDanger 
-                ? 'bg-red-600 hover:bg-red-700 active:scale-95' 
-                : 'bg-[#1C1917] hover:bg-[#2A2725] active:scale-95'
-            } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+            className={`px-4 py-2 rounded-lg text-sm font-medium text-white transition-colors flex items-center gap-2 cursor-pointer ${
+              isDanger
+                ? 'bg-rose-700 hover:bg-rose-800'
+                : 'bg-[#8F6E47] hover:bg-[#785B38]'
+            } ${isLoading ? 'opacity-60 cursor-not-allowed' : ''}`}
           >
             {isLoading && (
               <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
@@ -82,6 +100,7 @@ export default function AdminConfirmationModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

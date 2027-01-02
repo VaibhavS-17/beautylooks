@@ -32,7 +32,7 @@ export default async function AdminReviewsPage() {
       month: 'short',
       day: 'numeric'
     }),
-    customerName: r.profiles?.full_name || 'Anonymous Customer',
+    customerName: r.profiles?.full_name || 'Customer',
     customerPhone: r.profiles?.phone ? `+91 ${r.profiles.phone}` : null,
     productId: r.products?.id || null,
     productName: r.products?.name || 'Deleted Product',

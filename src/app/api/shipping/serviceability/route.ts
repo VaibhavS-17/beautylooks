@@ -45,7 +45,7 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error('[API] /api/shipping/serviceability error:', err);
     return NextResponse.json(
-      { success: false, error: 'Unable to check serviceability.' },
+      { success: false, error: "Couldn't check delivery for this pincode right now. Please try again." },
       { status: 500 }
     );
   }

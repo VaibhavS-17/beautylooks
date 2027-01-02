@@ -28,7 +28,7 @@ export async function subscribeRestockNotification({
   try {
     const parsed = restockSchema.safeParse({ productId, email, phone, whatsappOptIn });
     if (!parsed.success) {
-      return { success: false, error: parsed.error.issues[0]?.message || 'Invalid input.' };
+      return { success: false, error: parsed.error.issues[0]?.message || 'Please check your details and try again.' };
     }
 
     let normalizedPhone: string | null = null;
@@ -97,7 +97,7 @@ export async function subscribeRestockNotification({
         return { success: true };
       }
       console.error('Restock notification subscription error:', error.code || error.message);
-      return { success: false, error: 'Failed to subscribe. Please try again.' };
+      return { success: false, error: "Couldn't sign you up right now. Please try again." };
     }
 
     return { success: true };

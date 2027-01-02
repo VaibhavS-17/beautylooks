@@ -114,12 +114,13 @@ export default function RegisterPage() {
       });
 
       if (error) {
-        setError(error.message);
-        toast.error(error.message);
+        const friendly = "Couldn't sign in with Google right now. Please try again.";
+        setError(friendly);
+        toast.error(friendly);
         setGoogleLoading(false);
       }
     } catch {
-      const msg = 'Failed to initialize Google login. Please try again.';
+      const msg = "Couldn't open Google sign-in right now. Please try again.";
       setError(msg);
       toast.error(msg);
       setGoogleLoading(false);

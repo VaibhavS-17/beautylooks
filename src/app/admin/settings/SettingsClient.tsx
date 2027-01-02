@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
 import SettingsTab from '../tabs/SettingsTab';
 import { updateSiteSettings } from '@/app/actions/adminActions';
 
@@ -28,9 +29,19 @@ interface SiteSettings {
   default_gst_rate?: number;
 }
 
-export default function SettingsClient({ initialSettings }: { initialSettings: SiteSettings }) {
+export default function SettingsClient({
+  initialSettings,
+  initialSelfFulfilPincodes = [],
+  initialSelfFulfilEta = '1-2 business days',
+}: {
+  initialSettings: SiteSettings;
+  initialSelfFulfilPincodes?: string[];
+  initialSelfFulfilEta?: string;
+}) {
   const router = useRouter();
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(initialSettings);
+  const [selfFulfilPincodes, setSelfFulfilPincodes] = useState<string[]>(initialSelfFulfilPincodes);
+  const [selfFulfilEta, setSelfFulfilEta] = useState<string>(initialSelfFulfilEta);
   const [loading, setLoading] = useState(false);
 
   React.useEffect(() => {
@@ -44,14 +55,13 @@ export default function SettingsClient({ initialSettings }: { initialSettings: S
       const formData = new FormData(e.currentTarget);
       const res = await updateSiteSettings(formData);
       if (res && res.error) {
-        alert(res.error);
+        toast.error(res.error);
       } else {
-        alert('Settings updated successfully!');
+        toast.success('Store settings saved.');
         router.refresh();
       }
-    } catch (err) {
-      console.error('Save settings error:', err);
-      alert('An error occurred while saving store settings.');
+    } catch {
+      toast.error('Could not save settings right now. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -62,6 +72,12 @@ export default function SettingsClient({ initialSettings }: { initialSettings: S
       siteSettings={siteSettings}
       handleSettingsSubmit={handleSettingsSubmit}
       loading={loading}
+      selfFulfilPincodes={selfFulfilPincodes}
+      selfFulfilEta={selfFulfilEta}
+      onSelfFulfilUpdated={(nextPincodes, nextEta) => {
+        setSelfFulfilPincodes(nextPincodes);
+        setSelfFulfilEta(nextEta);
+      }}
     />
   );
 }

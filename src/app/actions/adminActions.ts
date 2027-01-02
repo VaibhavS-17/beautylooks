@@ -18,7 +18,7 @@ import {
 // Helper to verify admin role
 async function verifyAdmin(supabase: SupabaseClient) {
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: 'Not authenticated', verified: false };
+  if (!user) return { error: 'Please sign in again.', verified: false };
 
   const { data: profile } = await supabase
     .from('profiles')
@@ -27,7 +27,7 @@ async function verifyAdmin(supabase: SupabaseClient) {
     .single();
 
   if (profile?.role !== 'admin') {
-    return { error: 'Unauthorized. Admin access required.', verified: false };
+    return { error: 'You need admin access for this action.', verified: false };
   }
 
   return { verified: true, userId: user.id };
@@ -221,7 +221,7 @@ export async function createProduct(formData: FormData) {
     });
 
     if (error) {
-      if (error.code === '23505') return { error: `A product with slug "${slug}" already exists.` };
+      if (error.code === '23505') return { error: 'A product with a similar name already exists. Please use a slightly different name.' };
       console.error('Create product error:', error);
       return { error: 'An unexpected error occurred. Please try again.' };
     }
@@ -338,7 +338,7 @@ export async function updateProduct(formData: FormData) {
     const { error } = await supabase.from('products').update(updateData).eq('id', idParsed.data);
 
     if (error) {
-      if (error.code === '23505') return { error: `A product with slug "${slug}" already exists.` };
+      if (error.code === '23505') return { error: 'A product with a similar name already exists. Please use a slightly different name.' };
       console.error('Update product error:', error);
       return { error: 'An unexpected error occurred. Please try again.' };
     }
@@ -1041,14 +1041,14 @@ export async function updateOrderStatusAdmin(
   const supabase = await createClient();
   const authCheck = await verifyAdmin(supabase);
   if (!authCheck.verified) {
-    return { success: false, error: authCheck.error || 'Unauthorized. Admin access required.' };
+    return { success: false, error: authCheck.error || 'You need admin access for this action.' };
   }
 
   const idParsed = uuidSchema.safeParse(orderId);
   const statusParsed = statusSchema.safeParse(status);
 
-  if (!idParsed.success) return { success: false, error: 'Invalid Order ID' };
-  if (!statusParsed.success) return { success: false, error: 'Invalid Status' };
+  if (!idParsed.success) return { success: false, error: 'Could not find that order.' };
+  if (!statusParsed.success) return { success: false, error: 'Please choose a valid order status.' };
 
   try {
     const { data: order, error: fetchError } = await supabase
@@ -1067,7 +1067,7 @@ export async function updateOrderStatusAdmin(
     }
 
     if (!canTransitionOrderStatus(currentStatus, nextStatus)) {
-      return { success: false, error: `Invalid transition from ${currentStatus} to ${nextStatus}` };
+      return { success: false, error: `This order can't be moved from "${currentStatus.replace(/_/g, ' ')}" to "${nextStatus.replace(/_/g, ' ')}".` };
     }
 
     const nowIso = new Date().toISOString();
@@ -1087,7 +1087,7 @@ export async function updateOrderStatusAdmin(
       if (shippingMeta?.trackingUrl !== undefined) {
         const cleanUrl = shippingMeta.trackingUrl?.trim() || null;
         if (cleanUrl && !/^https?:\/\//i.test(cleanUrl)) {
-          return { success: false, error: 'Tracking URL must start with http:// or https://' };
+          return { success: false, error: 'Please enter a full tracking link starting with https://' };
         }
         updatePayload.tracking_url = cleanUrl;
       }
@@ -1223,7 +1223,7 @@ export async function syncMockData() {
   } catch (error) {
     const err = error as Error;
     console.error('Seed exception:', err);
-    return { error: 'Seeding failed.' };
+    return { error: 'Could not add starter data right now.' };
   }
 }
 

@@ -54,6 +54,6 @@ export async function GET(
     return NextResponse.json(result, { status: result.success ? 200 : 400 });
   } catch (err) {
     console.error('[API] /api/shipping/track error:', err);
-    return NextResponse.json({ error: 'Unable to fetch tracking details.' }, { status: 500 });
+    return NextResponse.json({ error: "Couldn't load tracking details right now." }, { status: 500 });
   }
 }

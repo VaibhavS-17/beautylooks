@@ -253,7 +253,7 @@ export async function checkServiceability(input: {
       cheapestRate: null,
       courierCount: 0,
       couriers: [],
-      error: 'Shipping serviceability check is currently disabled.',
+      error: 'Delivery checks are currently turned off.',
     };
   }
 
@@ -318,7 +318,7 @@ export async function checkServiceability(input: {
       cheapestRate: input.includeAllCouriers ? (dryCouriers[0]?.rate ?? null) : null,
       courierCount: dryCouriers.length || 2,
       couriers: dryCouriers,
-      message: 'Preview mode: Shiprocket credentials not yet configured.',
+      message: 'Estimated delivery dates shown in preview mode.',
     };
   }
 
@@ -333,7 +333,7 @@ export async function checkServiceability(input: {
       cheapestRate: null,
       courierCount: 0,
       couriers: [],
-      error: 'Pickup pincode is not configured (SHIPROCKET_PICKUP_POSTCODE).',
+      error: 'Pickup pincode is missing in store settings. Please contact your developer.',
     };
   }
 
@@ -577,7 +577,8 @@ export async function createShipmentForOrder(
       .single();
 
     if (insertErr) {
-      return { success: false, error: insertErr.message };
+      console.error('[Shipping] Failed to insert dry-run shipment:', insertErr.message);
+      return { success: false, error: "Could not save this shipment right now. Please try again." };
     }
 
     await recordShipmentEvent({
@@ -585,7 +586,7 @@ export async function createShipmentForOrder(
       source: 'admin',
       status: 'Created',
       providerStatus: 'DRY_RUN_CREATED',
-      statusDescription: 'Shipment simulated in dry-run mode (configure Shiprocket credentials for live calls).',
+      statusDescription: 'Shipment created in test mode (not sent to courier yet).',
       dedupeKey: makeDedupeKey([inserted.id, 'dry_run_created']),
     });
 
@@ -593,7 +594,7 @@ export async function createShipmentForOrder(
       success: true,
       data: inserted as ShipmentRecord,
       isDryRun: true,
-      message: 'Shipment created in dry-run mode.',
+      message: 'Shipment created (test mode).',
     };
   }
 
@@ -663,7 +664,7 @@ export async function createShipmentForOrder(
       console.error('[Shiprocket] Created remotely but failed to save shipment row:', srOrderId, srShipmentId, insertErr.message);
       return {
         success: false,
-        error: `Shipment created on Shiprocket (ID: ${srShipmentId}) but failed to save in DB: ${insertErr.message}`,
+        error: `Shipment was booked with the courier (ref ${srShipmentId}), but couldn't be saved here. Please refresh or contact support.`,
       };
     }
 
@@ -716,7 +717,7 @@ export async function assignAwbForShipment(
     };
   }
   if (!shipment.shiprocket_shipment_id) {
-    return { success: false, error: 'Missing Shiprocket shipment ID.' };
+    return { success: false, error: 'Please create a courier shipment first.' };
   }
 
   if (shipment.is_dry_run) {
@@ -761,7 +762,7 @@ export async function assignAwbForShipment(
       success: true,
       data: updated as ShipmentRecord,
       isDryRun: true,
-      message: 'AWB assigned in dry-run mode.',
+      message: 'Courier assigned (test mode).',
     };
   }
 
@@ -811,7 +812,10 @@ export async function assignAwbForShipment(
       .select('*')
       .single();
 
-    if (updateErr) return { success: false, error: updateErr.message };
+    if (updateErr) {
+      console.error('[Shipping] Failed to save assigned AWB:', updateErr.message);
+      return { success: false, error: "Courier was assigned, but we couldn't save the details here. Please refresh." };
+    }
 
     await recordShipmentEvent({
       shipmentId: shipment.id,
@@ -900,7 +904,7 @@ export async function schedulePickupForShipment(shipmentId: string): Promise<Shi
       success: true,
       data: updated as ShipmentRecord,
       isDryRun: true,
-      message: 'Pickup scheduled in dry-run mode.',
+      message: 'Pickup scheduled (test mode).',
     };
   }
 
@@ -976,7 +980,7 @@ export async function generateLabelForShipment(shipmentId: string): Promise<Ship
 
   if (error || !shipment) return { success: false, error: 'Shipment not found.' };
   if (!shipment.shiprocket_shipment_id) {
-    return { success: false, error: 'Missing Shiprocket shipment ID.' };
+    return { success: false, error: 'Please create a courier shipment first.' };
   }
 
   if (shipment.is_dry_run) {
@@ -1145,7 +1149,7 @@ export async function generateManifestForShipment(shipmentId: string): Promise<S
     return { success: false, error: 'Schedule courier pickup before generating a manifest.' };
   }
   if (!shipment.shiprocket_shipment_id) {
-    return { success: false, error: 'Missing Shiprocket shipment ID.' };
+    return { success: false, error: 'Please create a courier shipment first.' };
   }
   if (shipment.is_dry_run) {
     return {
@@ -1225,13 +1229,14 @@ export async function generateBulkShippingDocs(
     .neq('shipment_status', 'Cancelled');
 
   if (error) {
+    console.error('[Shipping] Failed to load shipments for bulk docs:', error.message);
     return {
       success: false,
       docType,
       includedCount: 0,
       skippedCount: uniqueOrderIds.length,
       includedOrderIds: [],
-      error: error.message || 'Failed to load shipments.',
+      error: "Could not load shipments right now. Please try again.",
     };
   }
 
@@ -1743,7 +1748,8 @@ export async function updateSelfDeliveryStatus(
       .single();
 
     if (insertErr || !inserted) {
-      return { success: false, error: insertErr?.message || 'Failed to create local delivery record.' };
+      console.error('[Shipping] Failed to create local delivery record:', insertErr?.message);
+      return { success: false, error: "Could not save local delivery status. Please try again." };
     }
     shipmentRow = inserted as ShipmentRecord;
   } else {
@@ -1761,7 +1767,8 @@ export async function updateSelfDeliveryStatus(
       .single();
 
     if (updateErr || !updated) {
-      return { success: false, error: updateErr?.message || 'Failed to update local delivery record.' };
+      console.error('[Shipping] Failed to update local delivery record:', updateErr?.message);
+      return { success: false, error: "Could not update local delivery status. Please try again." };
     }
     shipmentRow = updated as ShipmentRecord;
   }

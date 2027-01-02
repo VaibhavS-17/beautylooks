@@ -117,8 +117,12 @@ export default async function AdminOrdersPage() {
 
   const mappedOrders = (ordersData || []).map((ord: any) => ({
     id: ord.id,
-    customerName: ord.profiles?.full_name || 'Anonymous Customer',
-    customerEmail: ord.profiles?.phone ? `+91 ${ord.profiles.phone}` : 'Registered Customer',
+    customerName: ord.profiles?.full_name || ord.shipping_address?.fullName || ord.shipping_address?.full_name || 'Guest customer',
+    customerEmail: ord.profiles?.phone
+      ? `+91 ${ord.profiles.phone}`
+      : ord.shipping_address?.phone
+        ? `+91 ${String(ord.shipping_address.phone).replace(/^\+?91\s*/, '')}`
+        : 'Registered customer',
     customerPhone: ord.profiles?.phone || null,
     amount: Number(ord.total_amount),
     status: ord.status,

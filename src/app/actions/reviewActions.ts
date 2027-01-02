@@ -76,7 +76,7 @@ export async function createReview(data: {
 }) {
   const parsed = reviewSchema.safeParse(data);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message || 'Invalid review data.' };
+    return { error: parsed.error.issues[0]?.message || 'Please check your review and try again.' };
   }
 
   const supabase = await createClient();
@@ -132,7 +132,7 @@ export async function createReview(data: {
         return { error: 'You have already reviewed this product.' };
       }
       console.error('Create review error:', error);
-      return { error: 'Failed to submit review. Please try again.' };
+      return { error: "We couldn't submit your review right now. Please try again." };
     }
 
     revalidatePath(`/products`);
@@ -150,14 +150,14 @@ export async function createReview(data: {
 export async function deleteReview(reviewId: string) {
   const parsed = uuidSchema.safeParse(reviewId);
   if (!parsed.success) {
-    return { error: 'Invalid review ID.' };
+    return { error: 'Could not find that review.' };
   }
 
   const supabase = await createClient();
 
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
-    return { error: 'Not authenticated' };
+    return { error: 'Please sign in to continue.' };
   }
 
   try {
@@ -169,7 +169,7 @@ export async function deleteReview(reviewId: string) {
 
     if (error) {
       console.error('Delete review error:', error);
-      return { error: 'Failed to delete review. Please try again.' };
+      return { error: "We couldn't delete this review right now. Please try again." };
     }
 
     revalidatePath(`/products`);
@@ -189,7 +189,7 @@ export async function deleteReview(reviewId: string) {
 export async function incrementHelpfulCount(reviewId: string) {
   const parsed = uuidSchema.safeParse(reviewId);
   if (!parsed.success) {
-    return { error: 'Invalid review ID.' };
+    return { error: 'Could not find that review.' };
   }
 
   const ip = await getClientIp();
@@ -205,7 +205,7 @@ export async function incrementHelpfulCount(reviewId: string) {
 
     if (error) {
       console.error('Increment helpful count error:', error.code || error.message);
-      return { error: 'Failed to record your vote. Please try again.' };
+      return { error: "We couldn't save your vote right now. Please try again." };
     }
 
     return { success: true };

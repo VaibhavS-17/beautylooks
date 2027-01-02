@@ -11,8 +11,8 @@ export default async function AdminWhatsAppPage() {
 
   if ('error' in data) {
     return (
-      <div className="p-6 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-sm">
-        Failed to load WhatsApp console: {data.error}
+      <div className="p-5 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-sm">
+        Could not load WhatsApp settings right now. Please try again.
       </div>
     );
   }

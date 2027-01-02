@@ -46,11 +46,11 @@ export function NotifyMeButton({ productId, defaultEmail = '', className = '' }:
         setIsExpanding(false);
         toast.success("We'll notify you as soon as this item is back in stock!", { duration: 4000 });
       } else {
-        setError(res.error || 'Failed to subscribe');
-        toast.error(res.error || 'Failed to subscribe');
+        setError(res.error || 'Could not sign you up right now. Please try again.');
+        toast.error(res.error || 'Could not sign you up right now. Please try again.');
       }
-    } catch (err: any) {
-      setError(err.message || 'Error subscribing');
+    } catch {
+      setError('Could not sign you up right now. Please try again.');
     } finally {
       setLoading(false);
     }

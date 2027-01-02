@@ -36,7 +36,7 @@ export async function upsertAbandonedCartLead(input: {
   try {
     const parsed = leadSchema.safeParse(input);
     if (!parsed.success) {
-      return { success: false, error: parsed.error.issues[0]?.message || 'Invalid cart lead data.' };
+      return { success: false, error: parsed.error.issues[0]?.message || 'Please check your contact details and try again.' };
     }
 
     if (!parsed.data.whatsappOptIn) {
@@ -68,7 +68,7 @@ export async function upsertAbandonedCartLead(input: {
       .eq('is_active', true);
 
     if (!validProducts || validProducts.length !== requestedProductIds.length) {
-      return { success: false, error: 'Invalid cart items.' };
+      return { success: false, error: 'Please refresh your bag and try again.' };
     }
 
     const nowIso = new Date().toISOString();

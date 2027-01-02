@@ -359,7 +359,7 @@ function CheckoutContent() {
 
     const res = await deleteAddress(id);
     if (res.error) {
-      alert(res.error);
+      toast.error(res.error);
     } else {
       setSavedAddresses(prev => prev.filter(addr => addr.id !== id));
       if (selectedAddressId === id) setSelectedAddressId(null);
@@ -424,7 +424,7 @@ function CheckoutContent() {
     setIsProcessing(true);
 
     if (finalTotal > 0 && !window.Razorpay) {
-      setErrorMessage('Payment gateway is loading. Please try again in a few seconds.');
+      setErrorMessage('Payment window is still loading — please try again in a few seconds.');
       setIsProcessing(false);
       return;
     }
@@ -485,7 +485,7 @@ function CheckoutContent() {
           setOutOfStockIds(oos);
           setLowStockIds(low);
         }
-        throw new Error(res.error || 'Failed to create order');
+        throw new Error(res.error || 'Could not place your order right now. Please try again.');
       }
       // Clear any previous stock flags on successful order creation
       setOutOfStockIds(new Set());
@@ -566,11 +566,11 @@ function CheckoutContent() {
               }
               setCheckoutStep('success');
             } else {
-              setErrorMessage(verifyRes.error || 'Payment verification failed.');
+              setErrorMessage(verifyRes.error || 'We could not confirm your payment. Please contact us if money was deducted.');
               setIsProcessing(false);
             }
-          } catch (error) {
-            setErrorMessage('Payment verification error.');
+          } catch {
+            setErrorMessage('We could not confirm your payment right now. Please check My Orders or contact us.');
             setIsProcessing(false);
           }
         },
@@ -745,7 +745,7 @@ function CheckoutContent() {
         src="https://checkout.razorpay.com/v1/checkout.js" 
         strategy="afterInteractive" 
         onLoad={() => setIsRazorpayLoaded(true)} 
-        onError={() => setErrorMessage('Failed to load payment gateway. If you are using an ad-blocker, please disable it and refresh.')}
+        onError={() => setErrorMessage("Couldn't open the payment window. Please check your connection or turn off ad blockers and refresh.")}
       />
       <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8">
         {/* Title */}
@@ -1318,7 +1318,7 @@ function CheckoutContent() {
                   <span>Secure Encrypted Payment</span>
                 </div>
                 <p className="text-[11px] text-text-muted font-light leading-relaxed">
-                  Your payment information is processed securely by Razorpay. We do not store your card details.
+                  Your payment is encrypted and handled securely. We never store your card or UPI details.
                 </p>
               </div>
             </div>
@@ -1346,9 +1346,9 @@ function CheckoutContent() {
               setIsAddressModalOpen(false);
               return { success: true };
             }
-            return { error: 'Unknown error occurred' };
-          } catch (err: any) {
-            return { error: err.message || 'Failed to save address' };
+            return { error: 'We could not save this address. Please try again.' };
+          } catch {
+            return { error: 'We could not save this address. Please check the details and try again.' };
           }
         }}
       />

@@ -7,12 +7,12 @@ import { Truck, RotateCcw, ShieldCheck, MapPin, AlertCircle } from 'lucide-react
 
 export default function ShippingPage() {
   return (
-    <div className="min-h-screen bg-brand-light py-16 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-primary py-16 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
         <div className="text-center mb-12">
           <span className="text-xs font-bold uppercase tracking-[0.25em] text-accent block mb-3">
-            Policy & Logistics
+            Shipping & Returns
           </span>
           <h1 className="text-3xl sm:text-4xl font-serif text-text-main font-bold tracking-tight">
             Shipping & Returns Policy
@@ -109,7 +109,7 @@ export default function ShippingPage() {
             href="/products"
             className="px-6 py-3 bg-text-main text-white text-xs font-bold uppercase tracking-widest rounded-xl hover:bg-black transition-colors"
           >
-            Explore Catalog
+            Browse Products
           </Link>
         </div>
       </div>

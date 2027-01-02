@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import toast from 'react-hot-toast';
 import { MapPin, Plus, Trash2, MapPinned, X } from 'lucide-react';
 import { createAddress, deleteAddress } from '@/app/actions/accountActions';
 import { AddressModal } from '@/components/account/AddressModal';
@@ -59,7 +60,7 @@ export default function AddressManager({ initialAddresses }: { initialAddresses:
 
     const res = await deleteAddress(id);
     if (res.error) {
-      alert(res.error);
+      toast.error(res.error);
     } else {
       setAddresses(addresses.filter(addr => addr.id !== id));
     }

@@ -38,7 +38,7 @@ export async function signInWithEmail(formData: FormData) {
 
   const parsed = signInSchema.safeParse(raw);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message || 'Invalid input.' };
+    return { error: parsed.error.issues[0]?.message || 'Please check your details and try again.' };
   }
 
   const ip = await getClientIp();
@@ -77,7 +77,7 @@ export async function signUp(formData: FormData) {
 
   const parsed = signUpSchema.safeParse(raw);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message || 'Invalid input.' };
+    return { error: parsed.error.issues[0]?.message || 'Please check your details and try again.' };
   }
 
   const ip = await getClientIp();
@@ -241,7 +241,7 @@ export async function updatePassword(formData: FormData) {
 
   if (error) {
     console.error('Update password error:', error.message);
-    return { error: 'Could not update password. Your reset session may have expired.' };
+    return { error: "Couldn't update your password. Your reset link may have expired — please request a new one." };
   }
 
   return { success: true };

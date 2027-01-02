@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Globe } from 'lucide-react';
 
 interface SeoEditorCardProps {
   initialMetaTitle?: string | null;
@@ -9,6 +8,7 @@ interface SeoEditorCardProps {
   fallbackTitle: string;
   fallbackDescription: string;
   urlPath: string;
+  embedded?: boolean;
   children?: React.ReactNode;
 }
 
@@ -22,6 +22,7 @@ export default function SeoEditorCard({
   fallbackTitle,
   fallbackDescription,
   urlPath,
+  embedded = false,
   children,
 }: SeoEditorCardProps) {
   const [metaTitle, setMetaTitle] = useState(initialMetaTitle || '');
@@ -34,42 +35,39 @@ export default function SeoEditorCard({
   const previewDesc =
     metaDescription.trim() ||
     fallbackDescription ||
-    'Shop 100% genuine skincare, facial kits, and cosmetics with fast delivery in Mumbai and across India.';
+    'Shop genuine skincare, facial kits, and cosmetics with fast delivery in Mumbai and across India.';
 
   const normalizedPath = urlPath.startsWith('/') ? urlPath : `/${urlPath}`;
   const titleLen = metaTitle.trim().length;
   const descLen = metaDescription.trim().length;
 
-  return (
-    <div className="space-y-4 p-4 bg-[#FBF9F6] border border-[#EFECE6] rounded-2xl">
-      <div className="flex items-start justify-between gap-3">
+  const inner = (
+    <div className="space-y-4">
+      {!embedded && (
         <div>
-          <h4 className="text-xs uppercase tracking-wider font-bold text-[#1C1917]">
-            Search Engine Optimization (Google Preview)
+          <h4 className="text-sm font-medium text-[#1C1917]">
+            Google search preview (optional)
           </h4>
-          <p className="text-[11px] text-[#8A8177] mt-0.5">
-            Optional — leave blank to use smart automatic defaults.
+          <p className="text-xs text-[#68625B] mt-0.5">
+            Leave blank to use automatic text from your page details.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full shrink-0">
-          <Globe size={10} /> Auto Ready
-        </span>
-      </div>
+      )}
 
-      {/* Live Google SERP Preview */}
-      <div className="bg-white border border-[#EFECE6] rounded-xl p-4 shadow-xs space-y-1">
-        <div className="flex items-center gap-2 text-[11px] text-[#5C554D] truncate">
-          <span className="w-5 h-5 rounded-full bg-[#1C1917] text-[#C9A94E] text-[9px] font-bold flex items-center justify-center shrink-0">
+      {/* Live Google Search Preview */}
+      <div className="bg-white border border-[#E8E2DA] rounded-lg p-3.5 space-y-1">
+        <div className="flex items-center gap-2 text-xs text-[#68625B] truncate">
+          <span className="w-5 h-5 rounded-full bg-[#1C1917] text-[#F5EFE6] text-[9px] font-semibold flex items-center justify-center shrink-0">
             BL
           </span>
           <span className="truncate">
             {DOMAIN_LABEL}
-            <span className="text-[#8A8177]">
+            <span className="text-[#9C948A]">
               {normalizedPath.replace(/\//g, ' › ')}
             </span>
           </span>
         </div>
-        <p className="text-[15px] sm:text-base font-medium text-[#1A0DAB] leading-snug line-clamp-1">
+        <p className="text-[15px] font-medium text-[#1A0DAB] leading-snug line-clamp-1">
           {fullPreviewTitle}
         </p>
         <p className="text-xs text-[#4D5156] leading-relaxed line-clamp-2">
@@ -81,19 +79,19 @@ export default function SeoEditorCard({
       <div className="space-y-3">
         <div className="flex flex-col">
           <div className="flex items-center justify-between mb-1">
-            <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D]">
-              Google Meta Title (Optional)
+            <label className="text-xs font-medium text-[#1C1917]">
+              Search title
             </label>
             <span
-              className={`text-[10px] font-semibold ${
+              className={`text-xs ${
                 titleLen === 0
-                  ? 'text-[#8A8177]'
+                  ? 'text-[#68625B]'
                   : titleLen <= TITLE_RECOMMENDED_MAX
                     ? 'text-emerald-700'
                     : 'text-amber-700'
               }`}
             >
-              {titleLen}/{TITLE_RECOMMENDED_MAX} chars
+              {titleLen}/{TITLE_RECOMMENDED_MAX}
             </span>
           </div>
           <input
@@ -102,26 +100,26 @@ export default function SeoEditorCard({
             value={metaTitle}
             onChange={(e) => setMetaTitle(e.target.value)}
             maxLength={120}
-            placeholder={fallbackTitle || 'e.g. Lotus Gold Facial Kit for Glowing Skin'}
-            className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+            placeholder={fallbackTitle || 'e.g., Lotus Gold Facial Kit for Glowing Skin'}
+            className="w-full text-sm py-2 px-3 border border-[#E8E2DA] rounded-lg focus:outline-none focus:border-[#8F6E47] bg-white text-[#1C1917] placeholder:text-[#9C948A]"
           />
         </div>
 
         <div className="flex flex-col">
           <div className="flex items-center justify-between mb-1">
-            <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D]">
-              Google Meta Description (Optional)
+            <label className="text-xs font-medium text-[#1C1917]">
+              Search description
             </label>
             <span
-              className={`text-[10px] font-semibold ${
+              className={`text-xs ${
                 descLen === 0
-                  ? 'text-[#8A8177]'
+                  ? 'text-[#68625B]'
                   : descLen <= DESC_RECOMMENDED_MAX
                     ? 'text-emerald-700'
                     : 'text-amber-700'
               }`}
             >
-              {descLen}/{DESC_RECOMMENDED_MAX} chars
+              {descLen}/{DESC_RECOMMENDED_MAX}
             </span>
           </div>
           <textarea
@@ -132,14 +130,22 @@ export default function SeoEditorCard({
             rows={2}
             placeholder={
               fallbackDescription ||
-              'Short 1–2 sentence summary explaining benefits, skin type, and genuine Mumbai/Pan-India delivery.'
+              'Short 1–2 sentence summary of benefits and delivery.'
             }
-            className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+            className="w-full text-sm py-2 px-3 border border-[#E8E2DA] rounded-lg focus:outline-none focus:border-[#8F6E47] bg-white text-[#1C1917] placeholder:text-[#9C948A]"
           />
         </div>
 
         {children}
       </div>
+    </div>
+  );
+
+  if (embedded) return inner;
+
+  return (
+    <div className="p-4 bg-[#FAF9F7] border border-[#E8E2DA] rounded-xl">
+      {inner}
     </div>
   );
 }

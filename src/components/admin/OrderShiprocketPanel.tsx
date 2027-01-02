@@ -32,6 +32,11 @@ import {
 } from '@/app/actions/shippingActions';
 import type { CourierOption, ShipmentRecord } from '@/lib/shipping/types';
 import type { OrderStatus } from '@/lib/orderStatus';
+import {
+  CollapsibleSection,
+  ShipmentStatusBadge,
+} from '@/components/admin/ui';
+import AdminConfirmationModal from '@/app/admin/components/AdminConfirmationModal';
 
 interface OrderShiprocketPanelProps {
   orderId: string;
@@ -58,6 +63,7 @@ export function OrderShiprocketPanel({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [overrideToShiprocket, setOverrideToShiprocket] = useState(false);
   const [selfNote, setSelfNote] = useState('');
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 
   // Editable parcel dimensions for Create Shipment
   const [weightKg, setWeightKg] = useState('0.5');
@@ -65,7 +71,7 @@ export function OrderShiprocketPanel({
   const [breadthCm, setBreadthCm] = useState('10');
   const [heightCm, setHeightCm] = useState('8');
 
-  // Optional courier selection before AWB assignment
+  // Optional courier selection before assigning tracking number
   const [couriers, setCouriers] = useState<CourierOption[]>([]);
   const [selectedCourierId, setSelectedCourierId] = useState<string>('');
   const [loadingRates, setLoadingRates] = useState(false);
@@ -76,9 +82,9 @@ export function OrderShiprocketPanel({
     try {
       const res = await getOrderShipmentAction(orderId, true);
       setShipment(res?.shipment ?? null);
-      toast.success('Tracking synced');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to sync shipment details.');
+      toast.success('Tracking updated.');
+    } catch {
+      setErrorMsg('Could not refresh tracking right now. Please try again.');
     } finally {
       setBusyAction(null);
     }
@@ -86,14 +92,18 @@ export function OrderShiprocketPanel({
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setErrorMsg(null);
+    setOverrideToShiprocket(false);
+    setCouriers([]);
+    setSelectedCourierId('');
+
     getOrderShipmentAction(orderId, false)
       .then((res) => {
         if (!cancelled) setShipment(res?.shipment ?? null);
       })
-      .catch((err) => {
-        if (!cancelled) {
-          setErrorMsg(err instanceof Error ? err.message : 'Unable to load shipment details.');
-        }
+      .catch(() => {
+        if (!cancelled) setErrorMsg('Could not load shipping details right now.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -114,14 +124,15 @@ export function OrderShiprocketPanel({
         heightCm: Number(heightCm) || 8,
       });
       if (!res.success || !res.data) {
-        setErrorMsg(res.error || 'Failed to create shipment.');
-        toast.error(res.error || 'Failed to create shipment.');
+        const msg = res.error || 'Could not create shipment. Please try again.';
+        setErrorMsg(msg);
+        toast.error(msg);
         return;
       }
       setShipment(res.data);
-      toast.success(res.isDryRun ? 'Shipment created (Dry-Run)' : 'Shiprocket shipment created!');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to create shipment.';
+      toast.success(res.isDryRun ? 'Shipment created (test mode).' : 'Shipment created.');
+    } catch {
+      const msg = 'Could not create shipment. Please try again.';
       setErrorMsg(msg);
       toast.error(msg);
     } finally {
@@ -132,7 +143,7 @@ export function OrderShiprocketPanel({
   const handleLoadCouriers = async () => {
     const cleanPc = (deliveryPostcode || '').replace(/\D/g, '').slice(0, 6);
     if (!/^\d{6}$/.test(cleanPc)) {
-      toast.error('Order has no valid 6-digit delivery pincode.');
+      toast.error('This order does not have a valid 6-digit pincode.');
       return;
     }
     setLoadingRates(true);
@@ -148,17 +159,17 @@ export function OrderShiprocketPanel({
         declaredValue: orderAmount,
       });
       if (!res.success) {
-        toast.error(res.error || 'Could not load courier rates.');
+        toast.error(res.error || 'Could not load courier options.');
         return;
       }
       setCouriers(res.couriers);
       if (res.couriers.length === 0) {
         toast.error(res.message || 'No couriers available for this pincode.');
       } else {
-        toast.success(`Loaded ${res.couriers.length} courier option(s).`);
+        toast.success(`Found ${res.couriers.length} courier option${res.couriers.length === 1 ? '' : 's'}.`);
       }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to fetch courier rates.');
+    } catch {
+      toast.error('Could not load courier options right now.');
     } finally {
       setLoadingRates(false);
     }
@@ -172,14 +183,15 @@ export function OrderShiprocketPanel({
       const courierId = selectedCourierId ? Number(selectedCourierId) : null;
       const res = await assignAwbAction(orderId, shipment.id, courierId);
       if (!res.success || !res.data) {
-        setErrorMsg(res.error || 'Failed to assign AWB.');
-        toast.error(res.error || 'Failed to assign AWB.');
+        const msg = res.error || 'Could not assign a courier. Please try again.';
+        setErrorMsg(msg);
+        toast.error(msg);
         return;
       }
       setShipment(res.data);
-      toast.success(res.message || 'AWB assigned!');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to assign AWB.';
+      toast.success(res.message || 'Courier assigned.');
+    } catch {
+      const msg = 'Could not assign a courier. Please try again.';
       setErrorMsg(msg);
       toast.error(msg);
     } finally {
@@ -194,18 +206,27 @@ export function OrderShiprocketPanel({
     try {
       const res = await schedulePickupAction(orderId, shipment.id);
       if (!res.success || !res.data) {
-        setErrorMsg(res.error || 'Failed to schedule pickup.');
-        toast.error(res.error || 'Failed to schedule pickup.');
+        const msg = res.error || 'Could not schedule pickup. Please try again.';
+        setErrorMsg(msg);
+        toast.error(msg);
         return;
       }
       setShipment(res.data);
-      toast.success(res.message || 'Pickup scheduled!');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to schedule pickup.';
+      toast.success(res.message || 'Pickup scheduled.');
+    } catch {
+      const msg = 'Could not schedule pickup. Please try again.';
       setErrorMsg(msg);
       toast.error(msg);
     } finally {
       setBusyAction(null);
+    }
+  };
+
+  const openDocument = (url: string | null | undefined, label: string) => {
+    if (!url) return;
+    const opened = window.open(url, '_blank', 'noopener,noreferrer');
+    if (!opened) {
+      toast.success(`Popup blocked — click "${label}" below to view the PDF.`);
     }
   };
 
@@ -216,20 +237,16 @@ export function OrderShiprocketPanel({
     try {
       const res = await generateLabelAction(shipment.id);
       if (!res.success || !res.data) {
-        setErrorMsg(res.error || 'Failed to generate label.');
-        toast.error(res.error || 'Failed to generate label.');
+        const msg = res.error || 'Could not create the shipping label.';
+        setErrorMsg(msg);
+        toast.error(msg);
         return;
       }
       setShipment(res.data);
-      toast.success('Label generated!');
-      if (res.data.label_url) {
-        const opened = window.open(res.data.label_url, '_blank', 'noopener,noreferrer');
-        if (!opened) toast.success('Popup blocked — click "Open Label" to view PDF.');
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to generate label.';
-      setErrorMsg(msg);
-      toast.error(msg);
+      toast.success('Shipping label is ready.');
+      openDocument(res.data.label_url, 'Open label');
+    } catch {
+      toast.error('Could not create the shipping label.');
     } finally {
       setBusyAction(null);
     }
@@ -242,20 +259,16 @@ export function OrderShiprocketPanel({
     try {
       const res = await generateInvoiceAction(shipment.id);
       if (!res.success || !res.data) {
-        setErrorMsg(res.error || 'Failed to generate Shiprocket invoice.');
-        toast.error(res.error || 'Failed to generate Shiprocket invoice.');
+        const msg = res.error || 'Could not create the courier invoice.';
+        setErrorMsg(msg);
+        toast.error(msg);
         return;
       }
       setShipment(res.data);
-      toast.success('Shiprocket invoice ready!');
-      if (res.data.invoice_url) {
-        const opened = window.open(res.data.invoice_url, '_blank', 'noopener,noreferrer');
-        if (!opened) toast.success('Popup blocked — click "Open Invoice" to view PDF.');
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to generate Shiprocket invoice.';
-      setErrorMsg(msg);
-      toast.error(msg);
+      toast.success('Courier invoice is ready.');
+      openDocument(res.data.invoice_url, 'Open invoice');
+    } catch {
+      toast.error('Could not create the courier invoice.');
     } finally {
       setBusyAction(null);
     }
@@ -268,20 +281,16 @@ export function OrderShiprocketPanel({
     try {
       const res = await generateManifestAction(shipment.id);
       if (!res.success || !res.data) {
-        setErrorMsg(res.error || 'Failed to generate manifest.');
-        toast.error(res.error || 'Failed to generate manifest.');
+        const msg = res.error || 'Could not create the pickup manifest.';
+        setErrorMsg(msg);
+        toast.error(msg);
         return;
       }
       setShipment(res.data);
-      toast.success('Manifest ready!');
-      if (res.data.manifest_url) {
-        const opened = window.open(res.data.manifest_url, '_blank', 'noopener,noreferrer');
-        if (!opened) toast.success('Popup blocked — click "Open Manifest" to view PDF.');
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to generate manifest.';
-      setErrorMsg(msg);
-      toast.error(msg);
+      toast.success('Pickup manifest is ready.');
+      openDocument(res.data.manifest_url, 'Open manifest');
+    } catch {
+      toast.error('Could not create the pickup manifest.');
     } finally {
       setBusyAction(null);
     }
@@ -297,26 +306,25 @@ export function OrderShiprocketPanel({
     }
   };
 
-  const handleCancelShipment = async () => {
+  const confirmCancelShipment = async () => {
     if (!shipment) return;
-    if (!window.confirm('Cancel this Shiprocket shipment?')) return;
     setBusyAction('cancel');
     setErrorMsg(null);
     try {
       const res = await cancelShipmentAction(orderId, shipment.id);
       if (!res.success || !res.data) {
-        setErrorMsg(res.error || 'Failed to cancel shipment.');
-        toast.error(res.error || 'Failed to cancel shipment.');
+        const msg = res.error || 'Could not cancel this shipment.';
+        setErrorMsg(msg);
+        toast.error(msg);
         return;
       }
       setShipment(res.data);
       toast.success('Shipment cancelled.');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to cancel shipment.';
-      setErrorMsg(msg);
-      toast.error(msg);
+    } catch {
+      toast.error('Could not cancel this shipment.');
     } finally {
       setBusyAction(null);
+      setCancelConfirmOpen(false);
     }
   };
 
@@ -326,17 +334,16 @@ export function OrderShiprocketPanel({
     try {
       const res = await updateSelfDeliveryAction(orderId, nextStatus, selfNote);
       if (!res.success || !res.data) {
-        setErrorMsg(res.error || 'Failed to update local delivery status.');
-        toast.error(res.error || 'Failed to update local delivery status.');
+        const msg = res.error || 'Could not update delivery status.';
+        setErrorMsg(msg);
+        toast.error(msg);
         return;
       }
       setShipment(res.data);
       setSelfNote('');
-      toast.success(res.message || `Marked ${nextStatus}.`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to update local delivery status.';
-      setErrorMsg(msg);
-      toast.error(msg);
+      toast.success(res.message || `Marked as ${nextStatus.toLowerCase()}.`);
+    } catch {
+      toast.error('Could not update delivery status.');
     } finally {
       setBusyAction(null);
     }
@@ -344,7 +351,8 @@ export function OrderShiprocketPanel({
 
   const canCreate = ['confirmed', 'shipped'].includes(orderStatus);
   const isCancelled = shipment?.shipment_status === 'Cancelled';
-  const isDelivered = shipment?.shipment_status === 'Delivered' || shipment?.shipment_status === 'RTO Delivered';
+  const isDelivered =
+    shipment?.shipment_status === 'Delivered' || shipment?.shipment_status === 'RTO Delivered';
   const cleanPostcode = (deliveryPostcode || '').replace(/\D/g, '').slice(0, 6);
   const isAllowlistedMumbai = /^\d{6}$/.test(cleanPostcode) && selfFulfilPincodes.includes(cleanPostcode);
   const hasActiveSelfShipment = Boolean(shipment && shipment.provider === 'self' && !isCancelled);
@@ -353,126 +361,150 @@ export function OrderShiprocketPanel({
     hasActiveSelfShipment || (!hasActiveShiprocketShipment && isAllowlistedMumbai && !overrideToShiprocket);
 
   return (
-    <div className="border-t border-[#EFECE6] pt-3 space-y-2.5 text-xs">
+    <div className="bg-white border border-[#E8E2DA] rounded-xl p-4 sm:p-5 space-y-4">
+      <AdminConfirmationModal
+        isOpen={cancelConfirmOpen}
+        title="Cancel shipment?"
+        message="This cancels the booked courier shipment for this order. You can create a new one afterward if needed."
+        confirmText="Cancel shipment"
+        isDanger
+        isLoading={busyAction === 'cancel'}
+        onConfirm={confirmCancelShipment}
+        onClose={() => busyAction !== 'cancel' && setCancelConfirmOpen(false)}
+      />
+
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] text-[#8C8885] font-semibold uppercase tracking-wider flex items-center gap-1">
+        <div className="flex items-center gap-2 min-w-0">
           {showSelfDelivery ? (
-            <MapPin size={11} className="text-[#CA8A04]" />
+            <MapPin size={16} className="text-[#8F6E47] shrink-0" />
           ) : (
-            <Truck size={11} className="text-[#CA8A04]" />
+            <Truck size={16} className="text-[#8F6E47] shrink-0" />
           )}
-          {showSelfDelivery ? 'Local Self-Delivery (Mumbai)' : 'Shiprocket Fulfilment'}
-        </span>
+          <h3 className="text-sm font-semibold text-[#1C1917] truncate">
+            {showSelfDelivery ? 'Local delivery (Mumbai)' : 'Courier delivery'}
+          </h3>
+        </div>
         {shipment && (
-          <span
-            className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border ${
-              shipment.shipment_status === 'Delivered'
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : isCancelled || shipment.shipment_status === 'Exception'
-                ? 'bg-red-50 text-red-700 border-red-200'
-                : 'bg-amber-50 text-[#9A7B2F] border-[#CA8A04]/30'
-            }`}
-          >
-            {shipment.shipment_status}
-            {shipment.is_dry_run ? ' · Dry Run' : ''}
-          </span>
+          <ShipmentStatusBadge
+            status={shipment.shipment_status}
+            isDryRun={Boolean(shipment.is_dry_run)}
+          />
         )}
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-1.5 text-stone-500 py-1">
-          <Loader2 size={12} className="animate-spin text-[#CA8A04]" />
-          <span>Loading shipment status...</span>
+        <div className="flex items-center gap-2 text-sm text-[#68625B] py-2">
+          <Loader2 size={15} className="animate-spin text-[#8F6E47]" />
+          <span>Loading delivery status…</span>
         </div>
       ) : showSelfDelivery ? (
-        <div className="space-y-2 bg-[#FAF9F6] border border-[#EFECE6] rounded-lg p-2.5">
-          <p className="text-[11px] text-[#57534E]">
-            Pincode <strong className="font-mono">{cleanPostcode}</strong> is in your local Mumbai allowlist — fulfilled directly by Beauty Looks.
+        <div className="space-y-3">
+          <p className="text-sm text-[#68625B]">
+            Pincode <strong className="font-mono text-[#1C1917]">{cleanPostcode}</strong> is in your local Mumbai delivery area.
           </p>
+
           {!canCreate && !isDelivered ? (
-            <p className="text-[11px] text-stone-500">
-              Confirm order payment before updating local delivery status.
+            <p className="text-sm text-[#68625B] bg-[#FAF9F7] border border-[#E8E2DA] rounded-lg px-3 py-2.5">
+              Confirm payment before updating delivery status.
             </p>
           ) : isDelivered ? (
-            <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1">
-              <CheckCircle2 size={13} />
-              Delivered directly by Beauty Looks.
-            </p>
+            <div className="flex items-center gap-2 text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2.5">
+              <CheckCircle2 size={16} />
+              Delivered by your team
+            </div>
           ) : (
-            <>
-              <input
-                type="text"
-                value={selfNote}
-                onChange={(e) => setSelfNote(e.target.value)}
-                placeholder="Optional rider name / delivery note"
-                className="w-full px-2 py-1.5 text-[11px] bg-white border border-[#EFECE6] rounded focus:outline-none focus:border-[#CA8A04]"
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {shipment?.shipment_status !== 'Out for Delivery' && (
-                  <button
-                    type="button"
-                    disabled={busyAction !== null}
-                    onClick={() => handleSelfDelivery('Out for Delivery')}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#1C1917] text-white text-[10px] font-semibold hover:bg-[#332E2A] disabled:opacity-50 inline-flex items-center gap-1"
-                  >
-                    {busyAction === 'self-Out for Delivery' ? (
-                      <Loader2 size={10} className="animate-spin" />
-                    ) : (
-                      <Truck size={10} />
-                    )}
-                    Mark Out for Delivery
-                  </button>
-                )}
+            <div className="space-y-3">
+              {/* Single clear next step */}
+              {shipment?.shipment_status !== 'Out for Delivery' ? (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => handleSelfDelivery('Out for Delivery')}
+                  className="w-full px-4 py-2.5 rounded-lg bg-[#8F6E47] hover:bg-[#785B38] text-white text-sm font-medium disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  {busyAction === 'self-Out for Delivery' ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <Truck size={15} />
+                  )}
+                  Mark out for delivery
+                </button>
+              ) : (
                 <button
                   type="button"
                   disabled={busyAction !== null}
                   onClick={() => handleSelfDelivery('Delivered')}
-                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[10px] font-semibold hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-1"
+                  className="w-full px-4 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
                   {busyAction === 'self-Delivered' ? (
-                    <Loader2 size={10} className="animate-spin" />
+                    <Loader2 size={15} className="animate-spin" />
                   ) : (
-                    <CheckCircle2 size={10} />
+                    <CheckCircle2 size={15} />
                   )}
-                  Mark Delivered
-                </button>
-                {!hasActiveSelfShipment && (
-                  <button
-                    type="button"
-                    onClick={() => setOverrideToShiprocket(true)}
-                    className="px-2 py-1.5 rounded-lg border border-[#EFECE6] bg-white text-[10px] font-semibold text-[#57534E] hover:border-[#CA8A04] hover:text-[#9A7B2F] ml-auto"
-                  >
-                    Ship via Shiprocket instead
-                  </button>
-                )}
-              </div>
-              {hasActiveSelfShipment && (
-                <button
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={() => handleSelfDelivery('Cancelled')}
-                  className="text-[10px] text-red-600 hover:underline"
-                >
-                  Cancel local delivery record (to switch to Shiprocket)
+                  Mark delivered
                 </button>
               )}
-            </>
+
+              <input
+                type="text"
+                value={selfNote}
+                onChange={(e) => setSelfNote(e.target.value)}
+                placeholder="Optional note (e.g., rider name or delivery time)"
+                className="w-full px-3 py-2 text-sm bg-white border border-[#E8E2DA] rounded-lg focus:outline-none focus:border-[#8F6E47]"
+              />
+
+              <CollapsibleSection title="More delivery options">
+                <div className="flex flex-wrap gap-2">
+                  {shipment?.shipment_status !== 'Out for Delivery' && (
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => handleSelfDelivery('Delivered')}
+                      className="px-3 py-2 rounded-lg bg-white border border-[#E8E2DA] hover:bg-[#F5F3EF] text-sm font-medium text-[#1C1917] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <CheckCircle2 size={14} className="text-emerald-700" />
+                      Mark delivered directly
+                    </button>
+                  )}
+                  {!hasActiveSelfShipment && (
+                    <button
+                      type="button"
+                      onClick={() => setOverrideToShiprocket(true)}
+                      className="px-3 py-2 rounded-lg bg-white border border-[#E8E2DA] hover:bg-[#F5F3EF] text-sm font-medium text-[#1C1917] cursor-pointer"
+                    >
+                      Use courier instead
+                    </button>
+                  )}
+                  {hasActiveSelfShipment && (
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => handleSelfDelivery('Cancelled')}
+                      className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-sm font-medium text-rose-700 cursor-pointer"
+                    >
+                      Cancel local delivery & switch to courier
+                    </button>
+                  )}
+                </div>
+              </CollapsibleSection>
+            </div>
           )}
+
           {(canCreate || isDelivered) && (onPrintLocalInvoice || onPrintLocalLabel) && (
-            <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#EFECE6]">
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-[#E8E2DA]">
               {onPrintLocalInvoice && (
                 <button
                   type="button"
                   disabled={busyAction !== null}
                   onClick={handleLocalInvoicePrint}
-                  className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] disabled:opacity-50 inline-flex items-center gap-1"
+                  className="px-3 py-2 rounded-lg border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] text-[#1C1917] text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {busyAction === 'local-invoice' ? (
-                    <Loader2 size={10} className="animate-spin" />
+                    <Loader2 size={14} className="animate-spin" />
                   ) : (
-                    <FileText size={10} />
+                    <FileText size={14} />
                   )}
-                  Print Invoice (A4)
+                  Print invoice
                 </button>
               )}
               {onPrintLocalLabel && (
@@ -480,292 +512,328 @@ export function OrderShiprocketPanel({
                   type="button"
                   disabled={busyAction !== null}
                   onClick={() => onPrintLocalLabel(selfNote)}
-                  className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] disabled:opacity-50 inline-flex items-center gap-1"
+                  className="px-3 py-2 rounded-lg border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] text-[#1C1917] text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Tag size={10} />
-                  Print Label / Slip
+                  <Tag size={14} />
+                  Print delivery slip
                 </button>
               )}
             </div>
           )}
         </div>
       ) : !shipment || isCancelled ? (
-        <div className="space-y-2 bg-[#FAF9F6] border border-[#EFECE6] rounded-lg p-2.5">
+        <div className="space-y-3">
           {isAllowlistedMumbai && overrideToShiprocket && (
-            <div className="flex items-center justify-between text-[11px] text-[#9A7B2F] bg-amber-50 border border-[#CA8A04]/25 rounded px-2 py-1">
-              <span>Override: shipping Mumbai order via Shiprocket</span>
+            <div className="flex items-center justify-between gap-2 text-xs text-[#785B38] bg-[#F5EFE6] border border-[#DFD2C0] rounded-lg px-3 py-2">
+              <span>Sending this Mumbai order by courier instead.</span>
               <button
                 type="button"
                 onClick={() => setOverrideToShiprocket(false)}
-                className="underline font-semibold ml-2"
+                className="underline font-medium shrink-0 cursor-pointer"
               >
-                Use Self-Delivery
+                Use local delivery
               </button>
             </div>
           )}
           {isCancelled && (
-            <p className="text-[11px] text-red-600">
-              Previous shipment ({shipment?.channel_order_id}) was cancelled.
+            <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+              The previous shipment was cancelled. You can create a new one below.
             </p>
           )}
           {!canCreate ? (
-            <p className="text-[11px] text-stone-500">
-              Confirm order payment before creating a Shiprocket shipment.
+            <p className="text-sm text-[#68625B] bg-[#FAF9F7] border border-[#E8E2DA] rounded-lg px-3 py-2.5">
+              Confirm payment before booking a courier shipment.
             </p>
           ) : (
-            <>
-              <div className="grid grid-cols-4 gap-1.5">
-                <label className="text-[10px] text-stone-500">
-                  Weight (kg)
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0.05"
-                    value={weightKg}
-                    onChange={(e) => setWeightKg(e.target.value)}
-                    className="mt-0.5 w-full px-1.5 py-1 text-[11px] bg-white border border-[#EFECE6] rounded"
-                  />
-                </label>
-                <label className="text-[10px] text-stone-500">
-                  L (cm)
-                  <input
-                    type="number"
-                    min="1"
-                    value={lengthCm}
-                    onChange={(e) => setLengthCm(e.target.value)}
-                    className="mt-0.5 w-full px-1.5 py-1 text-[11px] bg-white border border-[#EFECE6] rounded"
-                  />
-                </label>
-                <label className="text-[10px] text-stone-500">
-                  B (cm)
-                  <input
-                    type="number"
-                    min="1"
-                    value={breadthCm}
-                    onChange={(e) => setBreadthCm(e.target.value)}
-                    className="mt-0.5 w-full px-1.5 py-1 text-[11px] bg-white border border-[#EFECE6] rounded"
-                  />
-                </label>
-                <label className="text-[10px] text-stone-500">
-                  H (cm)
-                  <input
-                    type="number"
-                    min="1"
-                    value={heightCm}
-                    onChange={(e) => setHeightCm(e.target.value)}
-                    className="mt-0.5 w-full px-1.5 py-1 text-[11px] bg-white border border-[#EFECE6] rounded"
-                  />
-                </label>
-              </div>
+            <div className="space-y-3">
               <button
                 type="button"
                 disabled={busyAction !== null}
                 onClick={handleCreateShipment}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[#1C1917] text-white text-[11px] font-semibold hover:bg-[#332E2A] disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+                className="w-full px-4 py-2.5 rounded-lg bg-[#8F6E47] hover:bg-[#785B38] text-white text-sm font-medium disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
-                {busyAction === 'create' ? <Loader2 size={12} className="animate-spin" /> : <Package size={12} />}
-                <span>Create Shiprocket Shipment</span>
+                {busyAction === 'create' ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <Package size={15} />
+                )}
+                Create shipment
               </button>
-            </>
+
+              <CollapsibleSection
+                title="Parcel size & weight"
+                badge={`${weightKg} kg · ${lengthCm}×${breadthCm}×${heightCm} cm`}
+              >
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <label className="text-xs font-medium text-[#68625B]">
+                    Weight (kg)
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0.05"
+                      value={weightKg}
+                      onChange={(e) => setWeightKg(e.target.value)}
+                      className="mt-1 w-full px-2.5 py-2 text-sm text-[#1C1917] bg-white border border-[#E8E2DA] rounded-lg focus:outline-none focus:border-[#8F6E47]"
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-[#68625B]">
+                    Length (cm)
+                    <input
+                      type="number"
+                      min="1"
+                      value={lengthCm}
+                      onChange={(e) => setLengthCm(e.target.value)}
+                      className="mt-1 w-full px-2.5 py-2 text-sm text-[#1C1917] bg-white border border-[#E8E2DA] rounded-lg focus:outline-none focus:border-[#8F6E47]"
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-[#68625B]">
+                    Width (cm)
+                    <input
+                      type="number"
+                      min="1"
+                      value={breadthCm}
+                      onChange={(e) => setBreadthCm(e.target.value)}
+                      className="mt-1 w-full px-2.5 py-2 text-sm text-[#1C1917] bg-white border border-[#E8E2DA] rounded-lg focus:outline-none focus:border-[#8F6E47]"
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-[#68625B]">
+                    Height (cm)
+                    <input
+                      type="number"
+                      min="1"
+                      value={heightCm}
+                      onChange={(e) => setHeightCm(e.target.value)}
+                      className="mt-1 w-full px-2.5 py-2 text-sm text-[#1C1917] bg-white border border-[#E8E2DA] rounded-lg focus:outline-none focus:border-[#8F6E47]"
+                    />
+                  </label>
+                </div>
+              </CollapsibleSection>
+            </div>
           )}
         </div>
       ) : (
-        <div className="space-y-2 bg-[#FAF9F6] border border-[#EFECE6] rounded-lg p-2.5">
-          <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px]">
-            <p>
-              <span className="text-stone-500">SR Order:</span>{' '}
-              <span className="font-mono">{shipment.shiprocket_order_id || '—'}</span>
-            </p>
-            <p>
-              <span className="text-stone-500">SR Ship:</span>{' '}
-              <span className="font-mono">{shipment.shiprocket_shipment_id || '—'}</span>
-            </p>
-            <p>
-              <span className="text-stone-500">AWB:</span>{' '}
-              <span className="font-mono">{shipment.awb_code || 'Not assigned'}</span>
-            </p>
-            <p className="truncate">
-              <span className="text-stone-500">Courier:</span> {shipment.courier_name || '—'}
-            </p>
+        <div className="space-y-3">
+          {/* Clean readable summary */}
+          <div className="grid grid-cols-2 gap-3 text-sm bg-[#FAF9F7] border border-[#E8E2DA] rounded-lg p-3">
+            <div>
+              <span className="block text-xs text-[#68625B]">Courier</span>
+              <span className="font-medium text-[#1C1917]">{shipment.courier_name || 'Not chosen yet'}</span>
+            </div>
+            <div>
+              <span className="block text-xs text-[#68625B]">Tracking number (AWB)</span>
+              <span className="font-mono text-xs font-medium text-[#1C1917]">
+                {shipment.awb_code || 'Pending'}
+              </span>
+            </div>
             {shipment.pickup_scheduled_date && (
-              <p className="col-span-2">
-                <span className="text-stone-500">Pickup Date:</span> {shipment.pickup_scheduled_date}
-              </p>
+              <div className="col-span-2">
+                <span className="block text-xs text-[#68625B]">Pickup scheduled</span>
+                <span className="font-medium text-[#1C1917]">{shipment.pickup_scheduled_date}</span>
+              </div>
             )}
           </div>
 
-          {/* Step 2: Assign Courier / AWB */}
+          {/* Primary next-step action based on current stage */}
+          {!shipment.awb_code ? (
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={handleAssignAwb}
+              className="w-full px-4 py-2.5 rounded-lg bg-[#8F6E47] hover:bg-[#785B38] text-white text-sm font-medium disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              {busyAction === 'awb' ? <Loader2 size={15} className="animate-spin" /> : <Truck size={15} />}
+              Assign courier
+            </button>
+          ) : shipment.pickup_status !== 'scheduled' && !isDelivered ? (
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={handleSchedulePickup}
+              className="w-full px-4 py-2.5 rounded-lg bg-[#8F6E47] hover:bg-[#785B38] text-white text-sm font-medium disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              {busyAction === 'pickup' ? <Loader2 size={15} className="animate-spin" /> : <Calendar size={15} />}
+              Schedule pickup
+            </button>
+          ) : shipment.label_url ? (
+            <a
+              href={shipment.label_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full px-4 py-2.5 rounded-lg bg-[#8F6E47] hover:bg-[#785B38] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              <Printer size={15} />
+              Open shipping label
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={handleGenerateLabel}
+              className="w-full px-4 py-2.5 rounded-lg bg-[#8F6E47] hover:bg-[#785B38] text-white text-sm font-medium disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              {busyAction === 'label' ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />}
+              Download shipping label
+            </button>
+          )}
+
+          {/* Optional courier comparison before assigning */}
           {!shipment.awb_code && (
-            <div className="space-y-1.5 pt-1 border-t border-[#EFECE6]">
-              <div className="flex items-center gap-1.5">
+            <CollapsibleSection title="Choose a specific courier (optional)">
+              <div className="space-y-2.5">
                 <button
                   type="button"
                   onClick={handleLoadCouriers}
                   disabled={loadingRates}
-                  className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[10px] font-semibold text-[#4E463F] hover:border-[#CA8A04] inline-flex items-center gap-1"
+                  className="px-3 py-2 rounded-lg border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] text-sm font-medium text-[#1C1917] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  {loadingRates && <Loader2 size={10} className="animate-spin" />}
-                  Compare Couriers
+                  {loadingRates && <Loader2 size={14} className="animate-spin" />}
+                  Compare courier rates
                 </button>
                 {couriers.length > 0 && (
                   <select
                     value={selectedCourierId}
                     onChange={(e) => setSelectedCourierId(e.target.value)}
-                    className="flex-1 min-w-0 px-1.5 py-1 text-[10px] border border-[#EFECE6] rounded bg-white"
+                    className="w-full px-3 py-2 text-sm border border-[#E8E2DA] rounded-lg bg-white text-[#1C1917] focus:outline-none focus:border-[#8F6E47]"
                   >
-                    <option value="">Auto-assign recommended</option>
+                    <option value="">Pick the recommended courier automatically</option>
                     {couriers.map((c) => (
                       <option key={c.courierCompanyId} value={c.courierCompanyId}>
                         {c.courierName} · ₹{c.rate}
-                        {c.estimatedDeliveryDays ? ` (${c.estimatedDeliveryDays}d)` : ''}
+                        {c.estimatedDeliveryDays ? ` (${c.estimatedDeliveryDays} days)` : ''}
                       </option>
                     ))}
                   </select>
                 )}
               </div>
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={handleAssignAwb}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[#CA8A04] text-white text-[11px] font-semibold hover:bg-[#b07803] disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
-              >
-                {busyAction === 'awb' ? <Loader2 size={12} className="animate-spin" /> : <Truck size={12} />}
-                <span>Assign Courier & Generate AWB</span>
-              </button>
-            </div>
+            </CollapsibleSection>
           )}
 
-          {/* Step 3+: Pickup, Label, Sync, Cancel */}
-          <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#EFECE6]">
-            {shipment.awb_code && shipment.pickup_status !== 'scheduled' && !isDelivered && (
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={handleSchedulePickup}
-                className="px-2 py-1 rounded bg-[#1C1917] text-white text-[10px] font-semibold hover:bg-[#332E2A] disabled:opacity-50 inline-flex items-center gap-1"
-              >
-                {busyAction === 'pickup' ? <Loader2 size={10} className="animate-spin" /> : <Calendar size={10} />}
-                Schedule Pickup
-              </button>
-            )}
+          {/* Documents & More shipping options */}
+          <CollapsibleSection title="Documents & more options">
+            <div className="flex flex-wrap gap-2">
+              {shipment.label_url ? (
+                <a
+                  href={shipment.label_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 rounded-lg border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] text-sm font-medium text-[#1C1917] inline-flex items-center gap-1.5"
+                >
+                  <Printer size={14} />
+                  Open label
+                </a>
+              ) : (
+                shipment.awb_code && (
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={handleGenerateLabel}
+                    className="px-3 py-2 rounded-lg border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] text-sm font-medium text-[#1C1917] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    {busyAction === 'label' ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />}
+                    Create label
+                  </button>
+                )
+              )}
 
-            {shipment.label_url ? (
-              <a
-                href={shipment.label_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] inline-flex items-center gap-1"
-              >
-                <Printer size={10} />
-                Open Label
-              </a>
-            ) : (
-              shipment.awb_code && (
+              {shipment.invoice_url ? (
+                <a
+                  href={shipment.invoice_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 rounded-lg border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] text-sm font-medium text-[#1C1917] inline-flex items-center gap-1.5"
+                >
+                  <FileText size={14} />
+                  Open invoice
+                </a>
+              ) : (
+                shipment.shiprocket_order_id && (
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={handleGenerateInvoice}
+                    className="px-3 py-2 rounded-lg border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] text-sm font-medium text-[#1C1917] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    {busyAction === 'invoice' ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
+                    Create invoice
+                  </button>
+                )
+              )}
+
+              {shipment.manifest_url ? (
+                <a
+                  href={shipment.manifest_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 rounded-lg border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] text-sm font-medium text-[#1C1917] inline-flex items-center gap-1.5"
+                >
+                  <ClipboardList size={14} />
+                  Open manifest
+                </a>
+              ) : (
+                shipment.awb_code &&
+                shipment.pickup_status === 'scheduled' && (
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={handleGenerateManifest}
+                    className="px-3 py-2 rounded-lg border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] text-sm font-medium text-[#1C1917] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    {busyAction === 'manifest' ? <Loader2 size={14} className="animate-spin" /> : <ClipboardList size={14} />}
+                    Create manifest
+                  </button>
+                )
+              )}
+
+              {shipment.awb_code && !shipment.is_dry_run && (
                 <button
                   type="button"
                   disabled={busyAction !== null}
-                  onClick={handleGenerateLabel}
-                  className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] disabled:opacity-50 inline-flex items-center gap-1"
+                  onClick={refreshShipment}
+                  className="px-3 py-2 rounded-lg border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] text-sm font-medium text-[#1C1917] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
-                  {busyAction === 'label' ? <Loader2 size={10} className="animate-spin" /> : <Printer size={10} />}
-                  Generate Label
+                  <RefreshCw size={14} className={busyAction === 'sync' ? 'animate-spin' : ''} />
+                  Refresh tracking
                 </button>
-              )
-            )}
+              )}
 
-            {shipment.invoice_url ? (
-              <a
-                href={shipment.invoice_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] inline-flex items-center gap-1"
-              >
-                <FileText size={10} />
-                Open Invoice
-              </a>
-            ) : (
-              shipment.shiprocket_order_id && (
+              {shipment.tracking_url && (
+                <a
+                  href={shipment.tracking_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 rounded-lg border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] text-sm font-medium text-[#785B38] inline-flex items-center gap-1.5"
+                >
+                  Track package
+                  <ExternalLink size={14} />
+                </a>
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-[#E8E2DA] flex flex-wrap items-center justify-between gap-2 text-xs text-[#68625B]">
+              <span>
+                Courier ref: <span className="font-mono">{shipment.shiprocket_shipment_id || '—'}</span>
+              </span>
+              {!isDelivered && (
                 <button
                   type="button"
                   disabled={busyAction !== null}
-                  onClick={handleGenerateInvoice}
-                  className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] disabled:opacity-50 inline-flex items-center gap-1"
+                  onClick={() => setCancelConfirmOpen(true)}
+                  className="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  {busyAction === 'invoice' ? <Loader2 size={10} className="animate-spin" /> : <FileText size={10} />}
-                  Generate Invoice
+                  <XCircle size={13} />
+                  Cancel shipment
                 </button>
-              )
-            )}
-
-            {shipment.manifest_url ? (
-              <a
-                href={shipment.manifest_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] inline-flex items-center gap-1"
-              >
-                <ClipboardList size={10} />
-                Open Manifest
-              </a>
-            ) : (
-              shipment.awb_code &&
-              shipment.pickup_status === 'scheduled' && (
-                <button
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={handleGenerateManifest}
-                  className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] disabled:opacity-50 inline-flex items-center gap-1"
-                >
-                  {busyAction === 'manifest' ? <Loader2 size={10} className="animate-spin" /> : <ClipboardList size={10} />}
-                  Generate Manifest
-                </button>
-              )
-            )}
-
-            {shipment.awb_code && !shipment.is_dry_run && (
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={refreshShipment}
-                className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] disabled:opacity-50 inline-flex items-center gap-1"
-              >
-                <RefreshCw size={10} className={busyAction === 'sync' ? 'animate-spin' : ''} />
-                Sync
-              </button>
-            )}
-
-            {shipment.tracking_url && (
-              <a
-                href={shipment.tracking_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#CA8A04] text-[10px] font-semibold hover:underline inline-flex items-center gap-1"
-              >
-                Track
-                <ExternalLink size={10} />
-              </a>
-            )}
-
-            {!isDelivered && (
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={handleCancelShipment}
-                className="px-2 py-1 rounded border border-red-200 bg-red-50 text-red-700 text-[10px] font-semibold hover:bg-red-100 disabled:opacity-50 inline-flex items-center gap-1 ml-auto"
-              >
-                {busyAction === 'cancel' ? <Loader2 size={10} className="animate-spin" /> : <XCircle size={10} />}
-                Cancel
-              </button>
-            )}
-          </div>
+              )}
+            </div>
+          </CollapsibleSection>
         </div>
       )}
 
       {(errorMsg || shipment?.last_error) && (
-        <p className="text-[11px] text-red-600 flex items-start gap-1">
-          <AlertCircle size={12} className="shrink-0 mt-0.5" />
+        <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 flex items-start gap-2">
+          <AlertCircle size={14} className="shrink-0 mt-0.5" />
           <span>{errorMsg || shipment?.last_error}</span>
-        </p>
+        </div>
       )}
     </div>
   );

@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import OrdersTab from '../tabs/OrdersTab';
-import { SelfDeliveryPincodeManager } from '@/components/admin/SelfDeliveryPincodeManager';
 import { updateOrderStatusAdmin } from '@/app/actions/adminActions';
 // WhatsApp automation temporarily disabled — re-enable later
 // import { resendOrderWhatsApp } from '@/app/actions/whatsappActions';
@@ -86,14 +85,14 @@ export default function OrdersClient({
       const res = await updateOrderStatusAdmin(orderId, status, shippingMeta);
       if (!res.success) {
         if (!options?.silent) {
-          toast.error(`Failed to update order status: ${res.error}`);
+          toast.error(res.error || 'Could not update order status.');
         }
         return { success: false, error: res.error };
       }
 
       const formattedFailedAt = res.failedAt ? formatTimestamp(res.failedAt) : undefined;
-      setOrders(prev =>
-        prev.map(o =>
+      setOrders((prev) =>
+        prev.map((o) =>
           o.id === orderId
             ? {
                 ...o,
@@ -111,7 +110,7 @@ export default function OrdersClient({
         if (res.warning) {
           toast.error(res.warning, { duration: 6000 });
         } else {
-          const suffix = res.stockRestored ? ' (stock restored)' : '';
+          const suffix = res.stockRestored ? ' (stock added back)' : '';
           toast.success(`Order #${orderId.slice(0, 8)} marked ${ORDER_STATUS_LABELS[status]}${suffix}`);
         }
       }
@@ -121,9 +120,8 @@ export default function OrdersClient({
         warning: res.warning,
         stockRestored: res.stockRestored,
       };
-    } catch (err) {
-      console.error('Error updating order status:', err);
-      const message = 'An error occurred while updating order status.';
+    } catch {
+      const message = 'Could not update order status right now. Please try again.';
       if (!options?.silent) {
         toast.error(message);
       }
@@ -133,42 +131,18 @@ export default function OrdersClient({
     }
   };
 
-  // WhatsApp automation temporarily disabled — re-enable later
-  /*
-  const handleResendWhatsApp = async (
-    orderId: string,
-    eventType: 'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'failed'
-  ) => {
-    const res = await resendOrderWhatsApp(orderId, eventType);
-    if (res.error) {
-      toast.error(`WhatsApp resend failed: ${res.error}`);
-      return;
-    }
-    setOrders(prev =>
-      prev.map(o =>
-        o.id === orderId ? { ...o, whatsappStatus: res.status || 'sent' } : o
-      )
-    );
-    toast.success(`WhatsApp notification processed (${res.status}).`);
-  };
-  */
-
   return (
-    <div suppressHydrationWarning className="space-y-4">
-      <SelfDeliveryPincodeManager
-        pincodes={selfFulfilPincodes}
-        eta={selfFulfilEta}
-        onUpdated={(nextPincodes, nextEta) => {
-          setSelfFulfilPincodes(nextPincodes);
-          setSelfFulfilEta(nextEta);
-        }}
-      />
+    <div suppressHydrationWarning>
       <OrdersTab
         orders={orders}
         updatingOrderId={updatingOrderId}
         handleOrderStatus={handleOrderStatus}
-        // handleResendWhatsApp={handleResendWhatsApp}
         selfFulfilPincodes={selfFulfilPincodes}
+        selfFulfilEta={selfFulfilEta}
+        onSelfFulfilUpdated={(nextPincodes, nextEta) => {
+          setSelfFulfilPincodes(nextPincodes);
+          setSelfFulfilEta(nextEta);
+        }}
         sellerGstSettings={sellerGstSettings}
       />
     </div>

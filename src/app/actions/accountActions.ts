@@ -49,7 +49,7 @@ export async function createAddress(formData: FormData) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return { error: 'Not authenticated' };
+    return { error: 'Please sign in to continue.' };
   }
 
   const raw = {
@@ -66,7 +66,7 @@ export async function createAddress(formData: FormData) {
 
   const parsed = addressSchema.safeParse(raw);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message || 'Invalid address data.' };
+    return { error: parsed.error.issues[0]?.message || 'Please check your address details and try again.' };
   }
 
   try {
@@ -103,7 +103,7 @@ export async function createAddress(formData: FormData) {
 
     if (error) {
       console.error('Create address error:', error);
-      return { error: 'Failed to create address. Please try again.' };
+      return { error: "We couldn't save this address. Please try again." };
     }
 
     revalidatePath('/account');
@@ -117,7 +117,7 @@ export async function createAddress(formData: FormData) {
 export async function deleteAddress(addressId: string) {
   const parsed = uuidSchema.safeParse(addressId);
   if (!parsed.success) {
-    return { error: 'Invalid address ID.' };
+    return { error: 'Could not find that address.' };
   }
 
   const supabase = await createClient();
@@ -126,7 +126,7 @@ export async function deleteAddress(addressId: string) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return { error: 'Not authenticated' };
+    return { error: 'Please sign in to continue.' };
   }
 
   try {
@@ -138,7 +138,7 @@ export async function deleteAddress(addressId: string) {
 
     if (error) {
       console.error('Delete address error:', error);
-      return { error: 'Failed to delete address. Please try again.' };
+      return { error: "We couldn't remove this address. Please try again." };
     }
 
     revalidatePath('/account');
@@ -152,7 +152,7 @@ export async function deleteAddress(addressId: string) {
 export async function updateAddress(addressId: string, formData: FormData) {
   const parsedId = uuidSchema.safeParse(addressId);
   if (!parsedId.success) {
-    return { error: 'Invalid address ID.' };
+    return { error: 'Could not find that address.' };
   }
 
   const supabase = await createClient();
@@ -161,7 +161,7 @@ export async function updateAddress(addressId: string, formData: FormData) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return { error: 'Not authenticated' };
+    return { error: 'Please sign in to continue.' };
   }
 
   const raw = {
@@ -178,7 +178,7 @@ export async function updateAddress(addressId: string, formData: FormData) {
 
   const parsed = addressSchema.safeParse(raw);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message || 'Invalid address data.' };
+    return { error: parsed.error.issues[0]?.message || 'Please check your address details and try again.' };
   }
 
   try {
@@ -206,7 +206,7 @@ export async function updateAddress(addressId: string, formData: FormData) {
 
     if (error) {
       console.error('Update address error:', error);
-      return { error: 'Failed to update address. Please try again.' };
+      return { error: "We couldn't update this address. Please try again." };
     }
 
     revalidatePath('/account');
@@ -224,7 +224,7 @@ export async function updateProfile(formData: FormData) {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return { error: 'Not authenticated' };
+    return { error: 'Please sign in to continue.' };
   }
 
   const parsed = profileSchema.safeParse({
@@ -246,7 +246,7 @@ export async function updateProfile(formData: FormData) {
 
     if (profileError) {
       console.error('Update profile error:', profileError);
-      return { error: 'Failed to update profile data.' };
+      return { error: "We couldn't save your profile changes. Please try again." };
     }
 
     const { error: authError } = await supabase.auth.updateUser({
@@ -258,7 +258,7 @@ export async function updateProfile(formData: FormData) {
 
     if (authError) {
       console.error('Update user metadata error:', authError);
-      return { error: 'Failed to update user profile.' };
+      return { error: "We couldn't save your profile changes. Please try again." };
     }
 
     revalidatePath('/account/profile');
@@ -276,7 +276,7 @@ export async function updatePassword(formData: FormData) {
   } = await supabase.auth.getUser();
 
   if (!user || !user.email) {
-    return { error: 'Not authenticated' };
+    return { error: 'Please sign in to continue.' };
   }
 
   const ip = await getClientIp();
@@ -310,7 +310,7 @@ export async function updatePassword(formData: FormData) {
 
     if (updateError) {
       console.error('Update password error:', updateError.message);
-      return { error: 'Failed to update password.' };
+      return { error: "We couldn't update your password. Please try again." };
     }
 
     return { success: true };

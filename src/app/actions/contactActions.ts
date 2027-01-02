@@ -32,7 +32,7 @@ export async function submitContactForm(formData: {
   try {
     const parsed = contactSchema.safeParse(formData);
     if (!parsed.success) {
-      return { success: false, error: parsed.error.issues[0]?.message || 'Invalid form data.' };
+      return { success: false, error: parsed.error.issues[0]?.message || 'Please check your message details and try again.' };
     }
 
     const ip = await getClientIp();
@@ -65,7 +65,7 @@ export async function submitContactForm(formData: {
 
     if (error) {
       console.error('Error submitting contact form:', error.code || error.message);
-      return { success: false, error: 'Failed to submit message. Please try again later.' };
+      return { success: false, error: "We couldn't send your message right now. Please try again later." };
     }
 
     if (inserted?.id) {
@@ -90,13 +90,13 @@ export async function updateMessageStatus(id: string, status: 'unread' | 'read' 
   try {
     const parsed = updateStatusSchema.safeParse({ id, status });
     if (!parsed.success) {
-      return { success: false, error: parsed.error.issues[0]?.message || 'Invalid input.' };
+      return { success: false, error: parsed.error.issues[0]?.message || 'Please check your details and try again.' };
     }
 
     const supabaseUser = await createClient();
     const { data: { user } } = await supabaseUser.auth.getUser();
     if (!user) {
-      return { success: false, error: 'Unauthorized' };
+      return { success: false, error: 'Please sign in again.' };
     }
 
     const { data: profile } = await supabaseUser
@@ -106,7 +106,7 @@ export async function updateMessageStatus(id: string, status: 'unread' | 'read' 
       .single();
 
     if (profile?.role !== 'admin') {
-      return { success: false, error: 'Unauthorized' };
+      return { success: false, error: 'Please sign in again.' };
     }
 
     const supabase = createAdminClient();
@@ -117,7 +117,7 @@ export async function updateMessageStatus(id: string, status: 'unread' | 'read' 
 
     if (error) {
       console.error('Error updating message status:', error.code || error.message);
-      return { success: false, error: 'Failed to update status.' };
+      return { success: false, error: "We couldn't update this message right now." };
     }
     
     revalidatePath('/admin');

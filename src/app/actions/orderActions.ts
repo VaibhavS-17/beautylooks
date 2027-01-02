@@ -58,7 +58,7 @@ export async function createRazorpayOrder(data: {
 }) {
   const supabase = await createClient();
   let stockReserved = false;
-  let itemsForReserve: Array<{ product_id: string; quantity: number }> = [];
+  const itemsForReserve: Array<{ product_id: string; quantity: number }> = [];
   let adminClient: ReturnType<typeof createAdminClient> | null = null;
 
   try {
@@ -89,7 +89,7 @@ export async function createRazorpayOrder(data: {
     };
     const parsed = createOrderSchema.safeParse(rawData);
     if (!parsed.success) {
-      return { success: false, error: parsed.error.issues[0]?.message || 'Invalid order data.' };
+      return { success: false, error: parsed.error.issues[0]?.message || 'Please check your delivery details and try again.' };
     }
 
     // Aggregate duplicate productIds so stock checks & order items are deterministic
@@ -200,7 +200,7 @@ export async function createRazorpayOrder(data: {
       stockReserved = false;
       return {
         success: false,
-        error: 'Price mismatch detected. Prices may have been updated. Please refresh your cart.',
+        error: 'A product price in your bag was just updated. Please refresh your bag to see the latest total.',
       };
     }
 
@@ -212,7 +212,7 @@ export async function createRazorpayOrder(data: {
       stockReserved = false;
       return {
         success: false,
-        error: 'Minimum payable amount for online payment is ₹1. Please adjust your cart or coupon.',
+        error: 'The minimum online payment is ₹1. Please add an item or remove the coupon.',
       };
     }
 
@@ -228,7 +228,7 @@ export async function createRazorpayOrder(data: {
       if (!rpOrder || !rpOrder.id) {
         await adminClient.rpc('atomic_restore_stock', { items: itemsForReserve });
         stockReserved = false;
-        return { success: false, error: 'Failed to create payment order with gateway.' };
+        return { success: false, error: "We couldn't start your payment right now. Please try again in a moment." };
       }
       razorpayOrderId = rpOrder.id;
     }
@@ -272,7 +272,7 @@ export async function createRazorpayOrder(data: {
       stockReserved = false;
       return {
         success: false,
-        error: 'Failed to save order to database.',
+        error: "We couldn't place your order right now. Your payment hasn't been taken — please try again.",
       };
     }
     
@@ -295,7 +295,7 @@ export async function createRazorpayOrder(data: {
         stockReserved = false;
         return {
           success: false,
-          error: 'Failed to save order items.',
+          error: "We couldn't finish saving your order details. Please try again.",
         };
       }
     }
@@ -400,13 +400,13 @@ export async function verifyPayment(data: {
 
     const parsed = verifyPaymentSchema.safeParse(data);
     if (!parsed.success) {
-      return { success: false, error: parsed.error.issues[0]?.message || 'Invalid data' };
+      return { success: false, error: parsed.error.issues[0]?.message || 'Please check your payment details and try again.' };
     }
 
     // 1. Verify HMAC signature
     const secret = process.env.RAZORPAY_KEY_SECRET?.trim();
     if (!secret) {
-      return { success: false, error: 'Payment gateway configuration error.' };
+      return { success: false, error: 'Online payment is temporarily unavailable. Please try again shortly or contact us on WhatsApp.' };
     }
     const body = parsed.data.razorpay_order_id + '|' + parsed.data.razorpay_payment_id;
     const expectedSignature = crypto
@@ -421,7 +421,7 @@ export async function verifyPayment(data: {
       sigBuffer.length !== expectedBuffer.length ||
       !crypto.timingSafeEqual(sigBuffer, expectedBuffer)
     ) {
-      return { success: false, error: 'Payment verification failed: Invalid signature.' };
+      return { success: false, error: "We couldn't confirm your payment. If money was deducted, please contact us with your order details and we'll help right away." };
     }
 
     const adminClient = createAdminClient();
@@ -443,7 +443,7 @@ export async function verifyPayment(data: {
     }
 
     if (existingOrder.status !== 'pending') {
-      return { success: false, error: 'Order cannot be confirmed in its current state.' };
+      return { success: false, error: "This order has already been processed or can't be updated." };
     }
 
     // 3. Atomic pending -> confirmed update (only transition winner sends confirmation email)
@@ -460,7 +460,7 @@ export async function verifyPayment(data: {
 
     if (error) {
       console.error('Update Order Status Error:', error);
-      return { success: false, error: 'Failed to update order status.' };
+      return { success: false, error: "We received your payment, but couldn't update your order right now. Please contact support with your payment details." };
     }
 
     if (confirmedOrder) {
@@ -477,7 +477,7 @@ export async function verifyPayment(data: {
     return { success: true };
   } catch (error: unknown) {
     console.error('Verify Payment Exception:', error);
-    return { success: false, error: 'An unexpected error occurred during verification.' };
+    return { success: false, error: "We couldn't confirm your payment just now. Please check My Orders or contact us before trying again." };
   }
 }
 
@@ -495,7 +495,7 @@ export async function recordPaymentFailure(data: {
   try {
     const parsed = paymentFailureSchema.safeParse(data);
     if (!parsed.success) {
-      return { success: false, error: 'Invalid payment failure request.' };
+      return { success: false, error: "We couldn't update your payment status right now. Please try again." };
     }
 
     const ip = await getClientIp();
@@ -525,7 +525,7 @@ export async function recordPaymentFailure(data: {
       .maybeSingle();
 
     if (!existingOrder || existingOrder.status !== 'pending') {
-      return { success: false, error: 'Order cannot be marked as failed.' };
+      return { success: false, error: "We couldn't update your payment status right now." };
     }
 
     // Ownership check for logged-in customer orders
@@ -542,7 +542,7 @@ export async function recordPaymentFailure(data: {
         (p) => p.status === 'captured' || p.status === 'authorized'
       );
       if (hasPaidOrAuthorized) {
-        return { success: false, error: 'Payment already received for this order.' };
+        return { success: false, error: 'Payment was already received for this order.' };
       }
     } catch (rzpErr) {
       console.error('Razorpay payment verification error before failure:', rzpErr);
@@ -563,7 +563,7 @@ export async function recordPaymentFailure(data: {
       .maybeSingle();
 
     if (error || !updatedOrder) {
-      return { success: false, error: 'Order cannot be marked as failed.' };
+      return { success: false, error: "We couldn't update your payment status right now." };
     }
 
     const { data: orderItems } = await adminClient
@@ -589,6 +589,6 @@ export async function recordPaymentFailure(data: {
     return { success: true };
   } catch (error: unknown) {
     console.error('Record Payment Failure Exception:', error);
-    return { success: false, error: 'An unexpected error occurred while recording failure.' };
+    return { success: false, error: "We couldn't update your payment status right now. Please try again." };
   }
 }

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
 import BlogsTab from '../tabs/BlogsTab';
 import { deleteBlog, createBlog, updateBlog } from '@/app/actions/adminActions';
 
@@ -35,33 +36,38 @@ export default function BlogsClient({ initialBlogs }: { initialBlogs: BlogItem[]
     try {
       const res = await deleteBlog(id);
       if (res && res.error) {
-        alert(res.error);
+        toast.error(res.error);
       } else {
-        setBlogs(prev => prev.filter(b => b.id !== id));
+        setBlogs((prev) => prev.filter((b) => b.id !== id));
+        toast.success('Post deleted.');
         router.refresh();
       }
-    } catch (err) {
-      console.error('Delete blog error:', err);
-      alert('An error occurred while deleting blog post.');
+    } catch {
+      toast.error('Could not delete this post. Please try again.');
     } finally {
       setDeletingBlogId(null);
     }
   };
 
-  const handleBlogSubmit = async (e: React.FormEvent<HTMLFormElement>, isEdit: boolean) => {
+  const handleBlogSubmit = async (
+    e: React.FormEvent<HTMLFormElement>,
+    isEdit: boolean
+  ): Promise<boolean> => {
     e.preventDefault();
     setLoading(true);
     try {
       const formData = new FormData(e.currentTarget);
       const res = isEdit ? await updateBlog(formData) : await createBlog(formData);
       if (res && res.error) {
-        alert(res.error);
-      } else {
-        router.refresh();
+        toast.error(res.error);
+        return false;
       }
-    } catch (err) {
-      console.error('Submit blog error:', err);
-      alert('An error occurred while saving blog post.');
+      toast.success(isEdit ? 'Post updated.' : 'Post created.');
+      router.refresh();
+      return true;
+    } catch {
+      toast.error('Could not save this post. Please try again.');
+      return false;
     } finally {
       setLoading(false);
     }

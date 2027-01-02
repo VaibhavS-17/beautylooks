@@ -2,9 +2,9 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import ReviewsTab from '../tabs/ReviewsTab';
+import toast from 'react-hot-toast';
+import ReviewsTab, { AdminReview } from '../tabs/ReviewsTab';
 import { deleteReviewAdmin } from '@/app/actions/adminActions';
-import { AdminReview } from '../tabs/ReviewsTab';
 
 export default function ReviewsClient({ initialReviews }: { initialReviews: AdminReview[] }) {
   const router = useRouter();
@@ -20,14 +20,14 @@ export default function ReviewsClient({ initialReviews }: { initialReviews: Admi
     try {
       const res = await deleteReviewAdmin(reviewId);
       if (res.error) {
-        alert(res.error);
+        toast.error(res.error);
       } else {
-        setReviews(prev => prev.filter(r => r.id !== reviewId));
+        setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+        toast.success('Review deleted.');
         router.refresh();
       }
-    } catch (err) {
-      console.error('Delete review error:', err);
-      alert('An error occurred while deleting review.');
+    } catch {
+      toast.error('Could not delete this review. Please try again.');
     } finally {
       setDeletingReviewId(null);
     }

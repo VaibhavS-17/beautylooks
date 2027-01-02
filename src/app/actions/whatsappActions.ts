@@ -23,7 +23,7 @@ async function verifyAdmin() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { verified: false as const, error: 'Not authenticated' };
+  if (!user) return { verified: false as const, error: 'Please sign in again.' };
 
   const { data: profile } = await supabase
     .from('profiles')
@@ -32,7 +32,7 @@ async function verifyAdmin() {
     .single();
 
   if (profile?.role !== 'admin') {
-    return { verified: false as const, error: 'Unauthorized. Admin access required.' };
+    return { verified: false as const, error: 'You need admin access for this action.' };
   }
 
   return { verified: true as const, userId: user.id };
@@ -96,7 +96,7 @@ export async function updateWhatsAppSettings(payload: Partial<WhatsAppSettings> 
 
   const parsed = settingsSchema.safeParse(payload);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message || 'Invalid settings payload.' };
+    return { error: parsed.error.issues[0]?.message || 'Please check your WhatsApp settings and try again.' };
   }
 
   const data = parsed.data;
@@ -109,7 +109,7 @@ export async function updateWhatsAppSettings(payload: Partial<WhatsAppSettings> 
     ? normalizeIndianPhone(data.api_sender_number)
     : null;
   if (data.api_sender_number && data.api_sender_number.trim() && !normalizedSender) {
-    return { error: 'Please enter a valid Cloud API sender number.' };
+    return { error: 'Please enter a valid sending WhatsApp number.' };
   }
 
   const normalizedAlerts: string[] = [];
@@ -165,7 +165,7 @@ export async function updateWhatsAppSettings(payload: Partial<WhatsAppSettings> 
       '[WhatsApp] Settings update failed:',
       siteRes.error?.code || siteRes.error?.message || waRes.error?.code || waRes.error?.message
     );
-    return { error: 'Failed to save WhatsApp settings. Make sure migration 020 has been applied.' };
+    return { error: "Couldn't save WhatsApp settings right now. Please contact your developer if this keeps happening." };
   }
 
   revalidatePath('/', 'layout');
@@ -190,7 +190,7 @@ export async function resendOrderWhatsApp(
 
   const parsed = resendSchema.safeParse({ orderId, eventType });
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message || 'Invalid resend request.' };
+    return { error: parsed.error.issues[0]?.message || 'Please check the resend details and try again.' };
   }
 
   const res =
@@ -215,7 +215,7 @@ export async function sendManualAbandonedCartReminder(leadId: string) {
   }
 
   const idCheck = z.string().uuid('Invalid lead ID').safeParse(leadId);
-  if (!idCheck.success) return { error: 'Invalid lead ID.' };
+  if (!idCheck.success) return { error: 'Could not find that reminder.' };
 
   const res = await notifyAbandonedCartLead(idCheck.data, { isManual: true });
   revalidatePath('/admin/whatsapp');
@@ -249,14 +249,14 @@ export async function sendWhatsAppTestMessage(input: {
 
   const parsed = testSendSchema.safeParse(input);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message || 'Invalid test message request.' };
+    return { error: parsed.error.issues[0]?.message || 'Please check the phone number and message.' };
   }
 
   const res = await sendRawTestMessage(parsed.data);
   revalidatePath('/admin/whatsapp');
 
   if (!res.success) {
-    return { error: res.error || 'Test send failed.', status: res.status };
+    return { error: res.error || "Couldn't send the test message.", status: res.status };
   }
 
   return { success: true, status: res.status, metaMessageId: res.metaMessageId };

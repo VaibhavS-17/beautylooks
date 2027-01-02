@@ -119,8 +119,8 @@ export function AddressModal({ isOpen, onClose, editingAddress, onSubmit }: Addr
       } else {
         onClose();
       }
-    } catch (err: any) {
-      setError(err.message || "An error occurred");
+    } catch {
+      setError('We could not save this address right now. Please try again.');
     } finally {
       setModalLoading(false);
     }

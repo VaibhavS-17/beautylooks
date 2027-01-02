@@ -81,7 +81,7 @@ export function OrderTrackingTimeline({
       if (json.shipment) setShipment(json.shipment);
       if (Array.isArray(json.events)) setEvents(json.events);
     } catch {
-      setErrorMsg('Network error while refreshing tracking.');
+      setErrorMsg('Could not refresh tracking right now. Please check your internet and try again.');
     } finally {
       setIsRefreshing(false);
     }
@@ -103,7 +103,6 @@ export function OrderTrackingTimeline({
                 )}`}
               >
                 {shipment.shipment_status}
-                {shipment.is_dry_run ? ' (Preview)' : ''}
               </span>
             )}
           </div>
@@ -115,7 +114,7 @@ export function OrderTrackingTimeline({
             )}
             {awbCode && (
               <span className="font-mono">
-                <strong className="font-sans text-[#1A1A1A]">AWB:</strong> {awbCode}
+                <strong className="font-sans text-[#1A1A1A]">Tracking No.:</strong> {awbCode}
               </span>
             )}
             {shipment?.pickup_scheduled_date && (
@@ -135,7 +134,7 @@ export function OrderTrackingTimeline({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#EFECE6] bg-white text-xs font-semibold text-[#4E463F] hover:border-[#C9A94E] hover:text-[#9A7B2F] transition-colors disabled:opacity-50"
             >
               <RefreshCw size={13} className={isRefreshing ? 'animate-spin' : ''} />
-              {isRefreshing ? 'Syncing...' : 'Refresh'}
+              {isRefreshing ? 'Updating...' : 'Refresh'}
             </button>
           )}
           {trackingUrl && (

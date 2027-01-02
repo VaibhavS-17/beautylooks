@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
 import ProductsTab from '../tabs/ProductsTab';
 import { deleteProductAdmin, createProduct, updateProduct } from '@/app/actions/adminActions';
 
@@ -48,7 +49,7 @@ interface BrandItem {
 export default function ProductsClient({
   initialProducts,
   initialCategories,
-  initialBrands
+  initialBrands,
 }: {
   initialProducts: AdminProduct[];
   initialCategories: CategoryItem[];
@@ -61,7 +62,6 @@ export default function ProductsClient({
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Sync with server props if refreshed
   React.useEffect(() => {
     setProducts(initialProducts);
   }, [initialProducts]);
@@ -71,33 +71,38 @@ export default function ProductsClient({
     try {
       const res = await deleteProductAdmin(id);
       if (res.error) {
-        alert(res.error);
+        toast.error(res.error);
       } else {
-        setProducts(prev => prev.filter(p => p.id !== id));
+        setProducts((prev) => prev.filter((p) => p.id !== id));
+        toast.success('Product deleted.');
         router.refresh();
       }
-    } catch (err) {
-      console.error('Delete product error:', err);
-      alert('An error occurred while deleting product.');
+    } catch {
+      toast.error('Could not delete this product. Please try again.');
     } finally {
       setDeletingProductId(null);
     }
   };
 
-  const handleProductSubmit = async (e: React.FormEvent<HTMLFormElement>, isEdit: boolean) => {
+  const handleProductSubmit = async (
+    e: React.FormEvent<HTMLFormElement>,
+    isEdit: boolean
+  ): Promise<boolean> => {
     e.preventDefault();
     setLoading(true);
     try {
       const formData = new FormData(e.currentTarget);
       const res = isEdit ? await updateProduct(formData) : await createProduct(formData);
       if (res.error) {
-        alert(res.error);
-      } else {
-        router.refresh();
+        toast.error(res.error);
+        return false;
       }
-    } catch (err) {
-      console.error('Submit product error:', err);
-      alert('An error occurred while saving product.');
+      toast.success(isEdit ? 'Product updated.' : 'Product added.');
+      router.refresh();
+      return true;
+    } catch {
+      toast.error('Could not save this product. Please try again.');
+      return false;
     } finally {
       setLoading(false);
     }

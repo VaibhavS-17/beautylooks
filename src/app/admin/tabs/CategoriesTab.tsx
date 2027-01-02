@@ -1,12 +1,29 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Image from 'next/image';
-import { Plus, Image as ImageIcon, Edit, Trash2, Loader2, X, Download } from 'lucide-react';
+import {
+  Plus,
+  Image as ImageIcon,
+  Edit,
+  Trash2,
+  Loader2,
+  Download,
+  MoreHorizontal,
+  Tag,
+} from 'lucide-react';
 import ImageUploader from '@/components/admin/ImageUploader';
 import SeoEditorCard from '@/components/admin/SeoEditorCard';
 import AdminConfirmationModal from '../components/AdminConfirmationModal';
 import { exportToCsv } from '../utils/exportToCsv';
+import {
+  ActionMenu,
+  AdminCard,
+  AdminEmptyState,
+  AdminPageHeader,
+  CollapsibleSection,
+  SlideOverDrawer,
+} from '@/components/admin/ui';
 
 interface CategoryItem {
   id: string;
@@ -23,22 +40,28 @@ interface CategoriesTabProps {
   categories: CategoryItem[];
   deletingCategoryId: string | null;
   handleDeleteCategory: (id: string) => Promise<void>;
-  handleCategorySubmit: (e: React.FormEvent<HTMLFormElement>, isEdit: boolean) => Promise<void>;
+  handleCategorySubmit: (
+    e: React.FormEvent<HTMLFormElement>,
+    isEdit: boolean
+  ) => Promise<boolean>;
   loading: boolean;
 }
+
+const INPUT_CLASS =
+  'w-full text-sm py-2 px-3 border border-[#E8E2DA] rounded-lg focus:outline-none focus:border-[#8F6E47] bg-white text-[#1C1917] placeholder:text-[#9C948A]';
+const LABEL_CLASS = 'block text-xs font-medium text-[#1C1917] mb-1';
 
 export default function CategoriesTab({
   categories,
   deletingCategoryId,
   handleDeleteCategory,
   handleCategorySubmit,
-  loading
+  loading,
 }: CategoriesTabProps) {
-  const [isAddCategoryOpen, setIsAddCategoryOpen] = useState(false);
-  const [editCategoryItem, setEditCategoryItem] = useState<CategoryItem | null>(null);
-  const [uploadedCategoryImg, setUploadedCategoryImg] = useState('');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editItem, setEditItem] = useState<CategoryItem | null>(null);
+  const [uploadedImg, setUploadedImg] = useState('');
 
-  // Confirmation modal state
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -55,236 +78,243 @@ export default function CategoriesTab({
   const requestDeleteCategory = (id: string, name: string) => {
     setConfirmModal({
       isOpen: true,
-      title: 'Delete Category',
-      message: `Are you sure you want to permanently delete category "${name}"? Products under this category will become uncategorized.`,
+      title: 'Delete category?',
+      message: `Remove "${name}"? Products in this category will remain on your store without a category.`,
       action: async () => {
         setIsModalLoading(true);
         await handleDeleteCategory(id);
         setIsModalLoading(false);
-        setConfirmModal(prev => ({ ...prev, isOpen: false }));
-      }
+        setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+      },
     });
   };
 
   const handleExportCsv = () => {
-    const headers = ['Category ID', 'Name', 'Slug', 'Description', 'Image URL'];
-    const rows = categories.map(c => [
-      c.id,
-      c.name,
-      c.slug,
-      c.description || '',
-      c.image_url || ''
-    ]);
+    const headers = ['ID', 'Name', 'Description', 'Image URL'];
+    const rows = categories.map((c) => [c.id, c.name, c.description || '', c.image_url || '']);
     exportToCsv('beautylooks_categories', headers, rows);
   };
 
+  const openAdd = () => {
+    setEditItem(null);
+    setUploadedImg('');
+    setDrawerOpen(true);
+  };
+
+  const openEdit = (item: CategoryItem) => {
+    setEditItem(item);
+    setUploadedImg(item.image_url || '');
+    setDrawerOpen(true);
+  };
+
+  const isEdit = Boolean(editItem);
+  const formId = 'admin-category-form';
+
   return (
-    <div className="space-y-6 animate-fade-in text-left">
+    <div className="space-y-5 animate-fade-in">
       <AdminConfirmationModal
         isOpen={confirmModal.isOpen}
         title={confirmModal.title}
         message={confirmModal.message}
-        isDanger={true}
+        confirmText="Delete"
+        isDanger
         isLoading={isModalLoading}
         onConfirm={confirmModal.action}
-        onClose={() => !isModalLoading && setConfirmModal(prev => ({ ...prev, isOpen: false }))}
+        onClose={() => !isModalLoading && setConfirmModal((prev) => ({ ...prev, isOpen: false }))}
       />
 
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-          <h2 className="text-2xl font-bold font-display">Categories Management</h2>
-          <p className="text-sm text-[#8A8177]">Control core departments & category image tiles.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="px-4 py-2 bg-white border border-[#EFECE6] hover:bg-stone-50 rounded-xl text-xs font-semibold text-[#1C1917] flex items-center gap-2 shadow-2xs transition-colors"
-          >
-            <Download size={14} />
-            <span>Export CSV ({categories.length})</span>
-          </button>
-          <button
-            onClick={() => {
-              setUploadedCategoryImg('');
-              setIsAddCategoryOpen(true);
-            }}
-            className="px-4 py-2 bg-[#CA8A04] text-white rounded-xl text-xs font-semibold uppercase tracking-wider hover:bg-[#1C1917] transition-all flex items-center space-x-1.5 shadow-sm"
-          >
-            <Plus size={14} />
-            <span>Add Category</span>
-          </button>
-        </div>
-      </div>
+      <AdminPageHeader
+        title="Categories"
+        description="Organize your products into easy-to-browse groups."
+        actions={
+          <>
+            <ActionMenu
+              ariaLabel="Category options"
+              trigger={<MoreHorizontal size={17} />}
+              buttonClassName="p-2 bg-white border border-[#E8E2DA] hover:bg-[#F5F3EF] rounded-lg text-[#1C1917] transition-colors cursor-pointer"
+              items={[
+                {
+                  label: `Export CSV (${categories.length})`,
+                  icon: <Download size={15} />,
+                  onClick: handleExportCsv,
+                },
+              ]}
+            />
+            <button
+              type="button"
+              onClick={openAdd}
+              className="px-4 py-2 bg-[#8F6E47] hover:bg-[#785B38] text-white rounded-lg text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Plus size={16} />
+              Add category
+            </button>
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {categories.map(c => (
-          <div key={c.id} className="bg-white border border-[#EFECE6] rounded-2xl overflow-hidden shadow-sm flex flex-col justify-between">
-            <div className="h-36 bg-[#FBF9F6] relative overflow-hidden flex items-center justify-center">
-              {c.image_url ? (
-                <Image src={c.image_url} alt={c.name} fill sizes="200px" className="object-cover" />
-              ) : (
-                <ImageIcon size={24} className="text-[#8C8885]" />
-              )}
-            </div>
-            <div className="p-4 space-y-2">
-              <h4 className="font-display font-semibold text-base">{c.name}</h4>
-              <p className="text-xs text-[#8C8885] line-clamp-2 font-light leading-relaxed">{c.description || 'No description added yet.'}</p>
-              <div className="flex justify-between items-center pt-2 border-t border-[#FBF9F6]">
-                <span className="text-[10px] font-medium tracking-wide text-[#8A8177]">/categories/{c.slug}</span>
-                <div className="flex space-x-2">
-                  <button
-                    onClick={() => {
-                      setUploadedCategoryImg(c.image_url || '');
-                      setEditCategoryItem(c);
-                    }}
-                    className="p-1.5 border border-[#EFECE6] hover:border-[#CA8A04] hover:text-[#CA8A04] rounded-lg transition-colors bg-white"
-                    title="Edit Category"
-                  >
-                    <Edit size={12} />
-                  </button>
-                  <button
-                    onClick={() => requestDeleteCategory(c.id, c.name)}
-                    className="p-1.5 border border-red-100 hover:border-red-650 hover:text-red-650 text-red-400 rounded-lg transition-colors bg-white"
-                    title="Delete Category"
-                  >
-                    {deletingCategoryId === c.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                  </button>
+      {categories.length === 0 ? (
+        <AdminCard>
+          <AdminEmptyState
+            icon={<Tag size={20} />}
+            title="No categories yet"
+            description="Create groups like Facial Kits, Serums, or Cleansers."
+          />
+        </AdminCard>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {categories.map((c) => (
+            <AdminCard key={c.id} className="overflow-hidden flex flex-col justify-between">
+              <div className="h-36 bg-[#F5F3EF] relative flex items-center justify-center">
+                {c.image_url ? (
+                  <Image src={c.image_url} alt={c.name} fill sizes="360px" className="object-cover" />
+                ) : (
+                  <ImageIcon size={22} className="text-[#9C948A]" />
+                )}
+              </div>
+              <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                <div>
+                  <h3 className="font-semibold text-base text-[#1C1917]">{c.name}</h3>
+                  <p className="text-xs text-[#68625B] line-clamp-2 mt-1 leading-relaxed">
+                    {c.description || 'No description added yet.'}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between pt-3 border-t border-[#E8E2DA]">
+                  <span className="text-xs text-[#68625B] truncate">/categories/{c.slug}</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(c)}
+                      className="p-1.5 border border-[#E8E2DA] hover:bg-[#F5F3EF] rounded-lg text-[#1C1917] cursor-pointer"
+                      aria-label={`Edit ${c.name}`}
+                    >
+                      <Edit size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => requestDeleteCategory(c.id, c.name)}
+                      disabled={deletingCategoryId === c.id}
+                      className="p-1.5 border border-[#E8E2DA] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 text-[#68625B] rounded-lg cursor-pointer disabled:opacity-50"
+                      aria-label={`Delete ${c.name}`}
+                    >
+                      {deletingCategoryId === c.id ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Trash2 size={13} />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* ADD CATEGORY MODAL */}
-      {isAddCategoryOpen && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#EFECE6] w-[calc(100%-2rem)] max-w-md rounded-2xl shadow-2xl overflow-hidden text-left flex flex-col max-h-[90vh] overflow-y-auto animate-fade-in">
-            <div className="p-6 border-b border-[#EFECE6] flex justify-between items-center bg-[#FBF9F6]">
-              <h3 className="font-display font-semibold text-lg text-[#1C1917]">Add Department Category</h3>
-              <button onClick={() => setIsAddCategoryOpen(false)} className="text-[#8C8885] hover:text-[#1C1917] p-1.5 rounded-full hover:bg-[#EFECE6]/50">
-                <X size={16} />
-              </button>
-            </div>
-            <form onSubmit={async (e) => {
-              await handleCategorySubmit(e, false);
-              setIsAddCategoryOpen(false);
-            }} className="p-6 space-y-4">
-              <div className="flex flex-col">
-                <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Category Name *</label>
-                <input type="text" name="name" required placeholder="e.g. Hair Cleansers" className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-              </div>
-              <div className="flex flex-col">
-                <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Description</label>
-                <textarea name="description" rows={3} placeholder="Brief department description tagline..." className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-              </div>
-              <div>
-                <ImageUploader
-                  label="Category Cover Banner"
-                  folder="categories"
-                  currentValue={uploadedCategoryImg}
-                  onChange={setUploadedCategoryImg}
-                />
-                <input type="hidden" name="imageUrl" value={uploadedCategoryImg} />
-              </div>
-              <SeoEditorCard
-                fallbackTitle="Shop Category Online in India"
-                fallbackDescription="Explore 100% genuine beauty products delivered across Mumbai and India."
-                urlPath="/categories/new-category"
-              >
-                <div className="flex flex-col">
-                  <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                    SEO Intro Paragraph (Optional)
-                  </label>
-                  <textarea
-                    name="seoIntro"
-                    rows={2}
-                    placeholder="Helpful intro shown at the top of the /categories/[slug] page..."
-                    className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
-                  />
-                </div>
-              </SeoEditorCard>
-              <div className="flex justify-end space-x-3 pt-4 border-t border-[#EFECE6]">
-                <button type="button" onClick={() => setIsAddCategoryOpen(false)} className="px-4 py-2 border border-[#EFECE6] rounded-xl text-xs font-semibold">Cancel</button>
-                <button type="submit" disabled={loading} className="bg-[#CA8A04] hover:bg-[#1C1917] text-white px-6 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all">
-                  {loading && <Loader2 size={12} className="animate-spin" />}
-                  <span>Save Category</span>
-                </button>
-              </div>
-            </form>
-          </div>
+            </AdminCard>
+          ))}
         </div>
       )}
 
-      {/* EDIT CATEGORY MODAL */}
-      {editCategoryItem && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#EFECE6] w-[calc(100%-2rem)] max-w-md rounded-2xl shadow-2xl overflow-hidden text-left flex flex-col max-h-[90vh] overflow-y-auto animate-fade-in">
-            <div className="p-6 border-b border-[#EFECE6] flex justify-between items-center bg-[#FBF9F6]">
-              <h3 className="font-display font-semibold text-lg text-[#1C1917]">Edit Category Details</h3>
-              <button onClick={() => setEditCategoryItem(null)} className="text-[#8C8885] hover:text-[#1C1917] p-1.5 rounded-full hover:bg-[#EFECE6]/50">
-                <X size={16} />
-              </button>
+      <SlideOverDrawer
+        isOpen={drawerOpen}
+        onClose={() => !loading && setDrawerOpen(false)}
+        title={isEdit ? 'Edit category' : 'Add category'}
+        subtitle={isEdit ? editItem?.name : 'Create a new product category.'}
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => setDrawerOpen(false)}
+              className="px-4 py-2 border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] rounded-lg text-sm font-medium text-[#1C1917] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form={formId}
+              disabled={loading}
+              className="px-5 py-2 bg-[#8F6E47] hover:bg-[#785B38] text-white rounded-lg text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              {loading && <Loader2 size={14} className="animate-spin" />}
+              {isEdit ? 'Save changes' : 'Save category'}
+            </button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          key={editItem?.id || 'new-category'}
+          onSubmit={async (e) => {
+            const ok = await handleCategorySubmit(e, isEdit);
+            if (ok) setDrawerOpen(false);
+          }}
+          className="space-y-4"
+        >
+          {isEdit && <input type="hidden" name="id" value={editItem!.id} />}
+
+          <AdminCard padding="md" className="space-y-4">
+            <div>
+              <label className={LABEL_CLASS}>Category name *</label>
+              <input
+                type="text"
+                name="name"
+                required
+                defaultValue={editItem?.name || ''}
+                placeholder="e.g., Facial Kits"
+                className={INPUT_CLASS}
+              />
             </div>
-            <form onSubmit={async (e) => {
-              await handleCategorySubmit(e, true);
-              setEditCategoryItem(null);
-            }} className="p-6 space-y-4">
-              <input type="hidden" name="id" value={editCategoryItem.id} />
+
+            <div>
+              <label className={LABEL_CLASS}>Short description</label>
+              <textarea
+                name="description"
+                rows={3}
+                defaultValue={editItem?.description || ''}
+                placeholder="Brief summary of products in this group"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <ImageUploader
+                label="Cover image"
+                folder="categories"
+                currentValue={uploadedImg}
+                onChange={setUploadedImg}
+              />
+              <input type="hidden" name="imageUrl" value={uploadedImg} />
+            </div>
+          </AdminCard>
+
+          <CollapsibleSection
+            keepMounted
+            title="Google search preview"
+            description="Optional — leave blank to use automatic text"
+          >
+            <SeoEditorCard
+              embedded
+              initialMetaTitle={editItem?.meta_title}
+              initialMetaDescription={editItem?.meta_description}
+              fallbackTitle={editItem ? `Buy ${editItem.name} Online in India` : 'Shop Category'}
+              fallbackDescription={
+                editItem?.seo_intro ||
+                editItem?.description ||
+                'Shop genuine beauty products delivered across Mumbai and India.'
+              }
+              urlPath={editItem ? `/categories/${editItem.slug}` : '/categories/new-category'}
+            >
               <div className="flex flex-col">
-                <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Category Name *</label>
-                <input type="text" name="name" defaultValue={editCategoryItem.name} required className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-              </div>
-              <div className="flex flex-col">
-                <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Description</label>
-                <textarea name="description" defaultValue={editCategoryItem.description || ''} rows={3} className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-              </div>
-              <div>
-                <ImageUploader
-                  label="Category Cover Banner"
-                  folder="categories"
-                  currentValue={uploadedCategoryImg}
-                  onChange={setUploadedCategoryImg}
+                <label className={LABEL_CLASS}>Intro paragraph on category page (optional)</label>
+                <textarea
+                  name="seoIntro"
+                  rows={2}
+                  defaultValue={editItem?.seo_intro || ''}
+                  placeholder="Short intro shown at the top of the category page"
+                  className={INPUT_CLASS}
                 />
-                <input type="hidden" name="imageUrl" value={uploadedCategoryImg} />
               </div>
-              <SeoEditorCard
-                key={editCategoryItem.id}
-                initialMetaTitle={editCategoryItem.meta_title}
-                initialMetaDescription={editCategoryItem.meta_description}
-                fallbackTitle={`Buy ${editCategoryItem.name} Online in India`}
-                fallbackDescription={
-                  editCategoryItem.seo_intro ||
-                  editCategoryItem.description ||
-                  `Shop 100% genuine ${editCategoryItem.name} online at Beauty Looks Mumbai.`
-                }
-                urlPath={`/categories/${editCategoryItem.slug}`}
-              >
-                <div className="flex flex-col">
-                  <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                    SEO Intro Paragraph (Optional)
-                  </label>
-                  <textarea
-                    name="seoIntro"
-                    defaultValue={editCategoryItem.seo_intro || ''}
-                    rows={2}
-                    placeholder="Helpful intro shown at the top of the category page..."
-                    className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
-                  />
-                </div>
-              </SeoEditorCard>
-              <div className="flex justify-end space-x-3 pt-4 border-t border-[#EFECE6]">
-                <button type="button" onClick={() => setEditCategoryItem(null)} className="px-4 py-2 border border-[#EFECE6] rounded-xl text-xs font-semibold">Cancel</button>
-                <button type="submit" disabled={loading} className="bg-[#CA8A04] hover:bg-[#1C1917] text-white px-6 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all">
-                  {loading && <Loader2 size={12} className="animate-spin" />}
-                  <span>Save Changes</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </SeoEditorCard>
+          </CollapsibleSection>
+        </form>
+      </SlideOverDrawer>
     </div>
   );
 }

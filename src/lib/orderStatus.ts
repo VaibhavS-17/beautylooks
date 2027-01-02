@@ -11,13 +11,13 @@ export const ORDER_STATUSES = [
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  pending: 'Pending (Auto)',
-  payment_verifying: 'Verifying Payment',
-  confirmed: 'Confirmed',
+  pending: 'Awaiting payment',
+  payment_verifying: 'Checking payment',
+  confirmed: 'Ready to ship',
   shipped: 'Shipped',
   delivered: 'Delivered',
   cancelled: 'Cancelled',
-  failed: 'Failed',
+  failed: 'Payment failed',
 };
 
 export const VALID_ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {

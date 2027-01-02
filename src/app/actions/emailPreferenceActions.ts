@@ -74,7 +74,7 @@ export async function updateMyEmailPreferences(input: {
   try {
     const parsed = preferencesSchema.safeParse(input);
     if (!parsed.success) {
-      return { success: false, error: 'Invalid preference values.' };
+      return { success: false, error: 'Please choose valid email preferences.' };
     }
 
     const supabase = await createClient();
@@ -83,7 +83,7 @@ export async function updateMyEmailPreferences(input: {
     } = await supabase.auth.getUser();
 
     if (!user || !user.email) {
-      return { success: false, error: 'Not authenticated.' };
+      return { success: false, error: 'Please sign in to continue.' };
     }
 
     const result = await updateEmailPreferencesByEmail(user.email, {
@@ -114,7 +114,7 @@ export async function updatePreferencesByToken(input: {
   try {
     const parsed = tokenPreferencesSchema.safeParse(input);
     if (!parsed.success) {
-      return { success: false, error: parsed.error.issues[0]?.message || 'Invalid request.' };
+      return { success: false, error: parsed.error.issues[0]?.message || 'Please try again.' };
     }
 
     const verified = verifyUnsubscribeToken(parsed.data.token);

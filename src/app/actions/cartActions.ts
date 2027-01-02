@@ -22,7 +22,7 @@ const productIdsSchema = z.array(z.string().uuid()).max(100);
 export async function syncCartWithDB(localItems: CartItem[]) {
   const parsed = cartItemsSchema.safeParse(localItems);
   if (!parsed.success) {
-    return { success: false, error: 'Invalid cart data.' };
+    return { success: false, error: 'Please refresh and try again.' };
   }
 
   const supabase = await createClient();
@@ -30,7 +30,7 @@ export async function syncCartWithDB(localItems: CartItem[]) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) return { success: false, error: 'Not authenticated' };
+  if (!user) return { success: false, error: 'Please sign in to continue.' };
 
   try {
     const { data: dbCart, error: fetchError } = await supabase
@@ -100,7 +100,7 @@ export async function checkCartStock(
 
   const parsed = productIdsSchema.safeParse(productIds);
   if (!parsed.success) {
-    return { success: false, error: 'Invalid product IDs.' };
+    return { success: false, error: 'Please refresh your bag and try again.' };
   }
 
   try {
@@ -121,6 +121,6 @@ export async function checkCartStock(
     return { success: true, stockMap };
   } catch (error) {
     console.error('Failed to check cart stock:', error);
-    return { success: false, error: 'Failed to check stock. Please try again.' };
+    return { success: false, error: "Couldn't check availability right now. Please try again." };
   }
 }

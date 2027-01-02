@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Upload, X, Loader2, Video, Image as ImageIcon } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { Upload, X, Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 interface MediaUploaderProps {
@@ -15,14 +16,27 @@ interface MediaUploaderProps {
   helpText?: string;
 }
 
-export default function MediaUploader({ label, folder, currentValue, onChange, required = false, acceptTypes = 'image/*,video/*', maxSizeMB = 50, helpText }: MediaUploaderProps) {
+export default function MediaUploader({
+  label,
+  folder,
+  currentValue,
+  onChange,
+  required = false,
+  acceptTypes = 'image/*,video/*',
+  maxSizeMB = 50,
+  helpText,
+}: MediaUploaderProps) {
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState<string>(currentValue);
   const [dragActive, setDragActive] = useState(false);
 
+  React.useEffect(() => {
+    setPreview(currentValue);
+  }, [currentValue]);
+
   const supabase = createClient();
 
-  const isVideo = (url: string) => url.match(/\.(mp4|webm|ogg)$/i) || url.includes('video');
+  const isVideo = (url: string) => /\.(mp4|webm|ogg)$/i.test(url) || url.includes('video');
 
   const handleUpload = async (file: File) => {
     if (!file) return;
@@ -36,73 +50,56 @@ export default function MediaUploader({ label, folder, currentValue, onChange, r
       'video/webm',
     ];
     if (!ALLOWED_TYPES.includes(file.type)) {
-      alert('Invalid file type. Please upload JPG, PNG, GIF, WEBP, MP4, or WEBM.');
+      toast.error('Please upload a JPG, PNG, GIF, WebP, MP4, or WebM file.');
       return;
     }
 
-    const MAX_SIZE = maxSizeMB * 1024 * 1024;
-
-    if (file.size > MAX_SIZE) {
-      alert(`File is too large. Maximum size is ${maxSizeMB}MB.`);
+    if (file.size > maxSizeMB * 1024 * 1024) {
+      toast.error(`This file is too large. Please keep it under ${maxSizeMB} MB.`);
       return;
     }
 
     try {
       setUploading(true);
-      
       const fileExt = file.name.split('.').pop();
       const fileName = `${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
       const filePath = `${folder}/${fileName}`;
 
-      const { data, error: uploadError } = await supabase.storage
+      const { error: uploadError } = await supabase.storage
         .from('media')
-        .upload(filePath, file, {
-          cacheControl: '3600',
-          upsert: false
-        });
+        .upload(filePath, file, { cacheControl: '3600', upsert: false });
 
-      if (uploadError) {
-        throw uploadError;
-      }
+      if (uploadError) throw uploadError;
 
-      // Get Public URL
-      const { data: { publicUrl } } = supabase.storage
-        .from('media')
-        .getPublicUrl(filePath);
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from('media').getPublicUrl(filePath);
 
       setPreview(publicUrl);
       onChange(publicUrl);
-    } catch (err: any) {
-      alert(`Upload failed: ${err.message}`);
+    } catch {
+      toast.error('Could not upload this file. Please try again.');
     } finally {
       setUploading(false);
     }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      handleUpload(e.target.files[0]);
-    }
+    if (e.target.files?.[0]) handleUpload(e.target.files[0]);
   };
 
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (e.type === 'dragenter' || e.type === 'dragover') {
-      setDragActive(true);
-    } else if (e.type === 'dragleave') {
-      setDragActive(false);
-    }
+    if (e.type === 'dragenter' || e.type === 'dragover') setDragActive(true);
+    else if (e.type === 'dragleave') setDragActive(false);
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleUpload(e.dataTransfer.files[0]);
-    }
+    if (e.dataTransfer.files?.[0]) handleUpload(e.dataTransfer.files[0]);
   };
 
   const handleRemove = () => {
@@ -113,35 +110,25 @@ export default function MediaUploader({ label, folder, currentValue, onChange, r
   return (
     <div className="flex flex-col space-y-1.5 w-full">
       <div>
-        <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D]">
+        <label className="text-xs font-medium text-[#1C1917]">
           {label} {required && '*'}
         </label>
-        {helpText && <p className="text-[11px] text-[#8A8177] mt-0.5">{helpText}</p>}
+        {helpText && <p className="text-xs text-[#68625B] mt-0.5">{helpText}</p>}
       </div>
-      
+
       {preview ? (
-        <div className="relative border border-[#EFECE6] rounded-xl overflow-hidden bg-[#FCFBF9] h-40 flex items-center justify-center group shadow-sm">
+        <div className="relative border border-[#E8E2DA] rounded-lg overflow-hidden bg-[#FAF9F7] h-40 flex items-center justify-center group">
           {isVideo(preview) ? (
-            <video 
-              src={preview} 
-              className="h-full w-full object-contain"
-              muted
-              autoPlay
-              loop
-            />
+            <video src={preview} className="h-full w-full object-contain" muted autoPlay loop />
           ) : (
-            <img 
-              src={preview} 
-              alt="Preview" 
-              className="h-full w-full object-contain"
-            />
+            <img src={preview} alt="Preview" className="h-full w-full object-contain" />
           )}
-          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center z-10">
+          <div className="absolute inset-0 bg-[#1C1917]/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center z-10">
             <button
               type="button"
               onClick={handleRemove}
-              className="p-2 bg-red-600 hover:bg-red-700 text-white rounded-full shadow-md transition-colors"
-              title="Remove Media"
+              className="p-2 bg-rose-700 hover:bg-rose-800 text-white rounded-full shadow-md transition-colors cursor-pointer"
+              aria-label="Remove file"
             >
               <X size={16} />
             </button>
@@ -153,26 +140,24 @@ export default function MediaUploader({ label, folder, currentValue, onChange, r
           onDragOver={handleDrag}
           onDragLeave={handleDrag}
           onDrop={handleDrop}
-          className={`relative border-2 border-dashed rounded-xl h-40 flex flex-col items-center justify-center p-4 transition-all ${
-            dragActive 
-              ? 'border-[#C9A94E] bg-[#C9A94E08]' 
-              : 'border-[#EFECE6] bg-[#FCFBF9] hover:border-[#C9A94E50]'
+          className={`relative border-2 border-dashed rounded-lg h-36 flex flex-col items-center justify-center p-4 transition-colors ${
+            dragActive
+              ? 'border-[#8F6E47] bg-[#F5EFE6]/50'
+              : 'border-[#E8E2DA] bg-[#FAF9F7] hover:border-[#8F6E47]/60'
           }`}
         >
           {uploading ? (
-            <div className="flex flex-col items-center space-y-2 text-[#4E463F]">
-              <Loader2 size={24} className="animate-spin text-[#9A7B2F]" />
-              <span className="text-xs font-medium">Uploading to storage...</span>
+            <div className="flex flex-col items-center gap-2 text-[#68625B]">
+              <Loader2 size={22} className="animate-spin text-[#8F6E47]" />
+              <span className="text-xs font-medium">Uploading…</span>
             </div>
           ) : (
-            <div className="flex flex-col items-center space-y-1 text-center">
-              <Upload size={24} className="text-[#8A8177] mb-1" />
-              <span className="text-xs font-semibold text-[#1A1A1A]">
-                Drag & drop media here or <span className="text-[#9A7B2F] underline cursor-pointer">browse</span>
+            <div className="flex flex-col items-center gap-1 text-center">
+              <Upload size={20} className="text-[#68625B] mb-0.5" />
+              <span className="text-sm font-medium text-[#1C1917]">
+                Drop a file here or <span className="text-[#785B38] underline">choose file</span>
               </span>
-              <span className="text-[10px] text-[#8A8177]">
-                Supports Videos/Images (Max {maxSizeMB}MB)
-              </span>
+              <span className="text-xs text-[#68625B]">Up to {maxSizeMB} MB</span>
             </div>
           )}
           <input

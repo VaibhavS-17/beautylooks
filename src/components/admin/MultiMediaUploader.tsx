@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import toast from 'react-hot-toast';
 import { Upload, X, Star, Loader2, Film, ArrowLeft, ArrowRight } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
@@ -24,7 +25,7 @@ export default function MultiMediaUploader({
   required = false,
 }: MultiMediaUploaderProps) {
   const [uploading, setUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<string>('');
+  const [uploadProgress, setUploadProgress] = useState('');
   const [dragActive, setDragActive] = useState(false);
 
   const supabase = createClient();
@@ -34,7 +35,7 @@ export default function MultiMediaUploader({
     if (fileArray.length === 0) return;
 
     if (currentValues.length + fileArray.length > maxFiles) {
-      alert(`You can only upload a maximum of ${maxFiles} items.`);
+      toast.error(`You can upload up to ${maxFiles} photos or videos.`);
       return;
     }
 
@@ -50,23 +51,22 @@ export default function MultiMediaUploader({
         const isVideo = file.type.startsWith('video/');
 
         if (isVideo && (!acceptVideo || !ALLOWED_VIDEO_TYPES.includes(file.type))) {
-          alert(`Video file ${file.name} is not supported or not allowed.`);
+          toast.error(`${file.name} is not a supported video format (use MP4 or WebM).`);
           continue;
         }
 
         if (!isVideo && !ALLOWED_IMAGE_TYPES.includes(file.type)) {
-          alert(`File ${file.name} has an unsupported image format.`);
+          toast.error(`${file.name} is not a supported image format.`);
           continue;
         }
 
         const maxSize = isVideo ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
-
         if (file.size > maxSize) {
-          alert(`File ${file.name} is too large. Max size is ${isVideo ? '50MB' : '10MB'}.`);
+          toast.error(`${file.name} is too large (max ${isVideo ? '50 MB' : '10 MB'}).`);
           continue;
         }
 
-        setUploadProgress(`Uploading ${i + 1}/${fileArray.length}: ${file.name}...`);
+        setUploadProgress(`Uploading ${i + 1} of ${fileArray.length}…`);
 
         const fileExt = file.name.split('.').pop();
         const fileName = `${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
@@ -74,27 +74,24 @@ export default function MultiMediaUploader({
 
         const { error: uploadError } = await supabase.storage
           .from('media')
-          .upload(filePath, file, {
-            cacheControl: '3600',
-            upsert: false,
-          });
+          .upload(filePath, file, { cacheControl: '3600', upsert: false });
 
         if (uploadError) {
-          console.error('Supabase upload error:', uploadError.message);
-          alert(`Failed to upload ${file.name}. Please try again.`);
+          console.error('Media upload error:', uploadError.message);
+          toast.error(`Could not upload ${file.name}. Please try again.`);
           continue;
         }
 
-        const { data: { publicUrl } } = supabase.storage
-          .from('media')
-          .getPublicUrl(filePath);
+        const {
+          data: { publicUrl },
+        } = supabase.storage.from('media').getPublicUrl(filePath);
 
         uploadedUrls.push(publicUrl);
       }
 
       onChange(uploadedUrls);
     } catch {
-      alert('Upload failed. Please try again.');
+      toast.error('Upload failed. Please try again.');
     } finally {
       setUploading(false);
       setUploadProgress('');
@@ -102,132 +99,120 @@ export default function MultiMediaUploader({
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      handleUploadFiles(e.target.files);
-    }
+    if (e.target.files) handleUploadFiles(e.target.files);
   };
 
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (e.type === 'dragenter' || e.type === 'dragover') {
-      setDragActive(true);
-    } else if (e.type === 'dragleave') {
-      setDragActive(false);
-    }
+    if (e.type === 'dragenter' || e.type === 'dragover') setDragActive(true);
+    else if (e.type === 'dragleave') setDragActive(false);
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-
-    if (e.dataTransfer.files) {
-      handleUploadFiles(e.dataTransfer.files);
-    }
+    if (e.dataTransfer.files) handleUploadFiles(e.dataTransfer.files);
   };
 
   const handleRemove = (indexToRemove: number) => {
-    const updated = currentValues.filter((_, idx) => idx !== indexToRemove);
-    onChange(updated);
+    onChange(currentValues.filter((_, idx) => idx !== indexToRemove));
   };
 
   const handleSetPrimary = (indexToPrimary: number) => {
     if (indexToPrimary === 0) return;
     const item = currentValues[indexToPrimary];
-    const updated = [item, ...currentValues.filter((_, idx) => idx !== indexToPrimary)];
-    onChange(updated);
+    onChange([item, ...currentValues.filter((_, idx) => idx !== indexToPrimary)]);
   };
 
   const handleMove = (fromIndex: number, toIndex: number) => {
     if (toIndex < 0 || toIndex >= currentValues.length) return;
     const updated = [...currentValues];
-    const [movedItem] = updated.splice(fromIndex, 1);
-    updated.splice(toIndex, 0, movedItem);
+    const [moved] = updated.splice(fromIndex, 1);
+    updated.splice(toIndex, 0, moved);
     onChange(updated);
   };
 
   return (
-    <div className="flex flex-col space-y-3 w-full text-left">
-      <div className="flex justify-between items-center">
-        <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D]">
+    <div className="flex flex-col space-y-3 w-full">
+      <div className="flex justify-between items-center gap-2">
+        <label className="text-xs font-medium text-[#1C1917]">
           {label} {required && '*'}
         </label>
-        <span className="text-[10px] text-[#8C8885]">
-          {currentValues.length}/{maxFiles} Uploaded (First item is Primary)
+        <span className="text-xs text-[#68625B]">
+          {currentValues.length}/{maxFiles} · First photo is the main photo
         </span>
       </div>
 
-      {/* Grid of uploaded media */}
       {currentValues.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {currentValues.map((url, idx) => {
-            const isVideo = url.match(/\.(mp4|webm|ogg)$/i);
+            const isVideo = /\.(mp4|webm|ogg)$/i.test(url);
             const isPrimary = idx === 0;
 
             return (
               <div
-                key={idx}
-                className={`relative group border rounded-xl overflow-hidden bg-[#FCFBF9] aspect-square flex items-center justify-center shadow-sm transition-all ${
-                  isPrimary ? 'ring-2 ring-[#CA8A04] border-[#CA8A04]' : 'border-[#EFECE6]'
+                key={`${url}-${idx}`}
+                className={`relative group border rounded-lg overflow-hidden bg-[#FAF9F7] aspect-square flex items-center justify-center ${
+                  isPrimary ? 'ring-2 ring-[#8F6E47] border-[#8F6E47]' : 'border-[#E8E2DA]'
                 }`}
               >
                 {isVideo ? (
-                  <div className="relative w-full h-full bg-black flex items-center justify-center">
+                  <div className="relative w-full h-full bg-[#1C1917] flex items-center justify-center">
                     <video src={url} className="w-full h-full object-cover opacity-80" />
-                    <Film size={24} className="absolute text-white" />
+                    <Film size={22} className="absolute text-white" />
                   </div>
                 ) : (
                   <img src={url} alt={`Media ${idx + 1}`} className="w-full h-full object-cover" />
                 )}
 
-                {/* Badges */}
-                <div className="absolute top-2 left-2 flex gap-1 z-10">
+                <div className="absolute top-1.5 left-1.5 flex gap-1 z-10">
                   {isPrimary && (
-                    <span className="bg-[#CA8A04] text-white text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded flex items-center gap-1 shadow-sm">
-                      <Star size={10} className="fill-white" /> Primary
+                    <span className="bg-[#8F6E47] text-white text-[10px] font-medium px-1.5 py-0.5 rounded inline-flex items-center gap-1">
+                      <Star size={10} className="fill-white" /> Main
                     </span>
                   )}
                   {isVideo && (
-                    <span className="bg-black/60 text-white text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded backdrop-blur-sm">
+                    <span className="bg-[#1C1917]/75 text-white text-[10px] font-medium px-1.5 py-0.5 rounded">
                       Video
                     </span>
                   )}
                 </div>
 
-                {/* Controls overlay */}
-                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-2 z-20">
+                <div className="absolute inset-0 bg-[#1C1917]/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-2 z-20">
                   <div className="flex justify-between items-center w-full">
                     {!isPrimary ? (
                       <button
                         type="button"
                         onClick={() => handleSetPrimary(idx)}
-                        className="p-1.5 bg-white/20 hover:bg-[#CA8A04] text-white rounded-lg backdrop-blur-sm transition-colors"
-                        title="Set as Primary Image"
+                        className="p-1.5 bg-white/25 hover:bg-[#8F6E47] text-white rounded-md cursor-pointer"
+                        title="Set as main photo"
                       >
-                        <Star size={14} />
+                        <Star size={13} />
                       </button>
-                    ) : <div />}
+                    ) : (
+                      <div />
+                    )}
 
                     <button
                       type="button"
                       onClick={() => handleRemove(idx)}
-                      className="p-1.5 bg-red-600/80 hover:bg-red-600 text-white rounded-lg backdrop-blur-sm transition-colors"
+                      className="p-1.5 bg-rose-700 hover:bg-rose-800 text-white rounded-md cursor-pointer"
                       title="Remove"
                     >
-                      <X size={14} />
+                      <X size={13} />
                     </button>
                   </div>
 
-                  {/* Re-order arrows */}
                   {currentValues.length > 1 && (
-                    <div className="flex justify-center gap-2">
+                    <div className="flex justify-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => handleMove(idx, idx - 1)}
                         disabled={idx === 0}
-                        className="p-1 bg-white/20 hover:bg-white/40 disabled:opacity-30 text-white rounded backdrop-blur-sm"
-                        title="Move Left"
+                        className="p-1 bg-white/25 hover:bg-white/40 disabled:opacity-30 text-white rounded cursor-pointer"
+                        title="Move left"
                       >
                         <ArrowLeft size={12} />
                       </button>
@@ -235,8 +220,8 @@ export default function MultiMediaUploader({
                         type="button"
                         onClick={() => handleMove(idx, idx + 1)}
                         disabled={idx === currentValues.length - 1}
-                        className="p-1 bg-white/20 hover:bg-white/40 disabled:opacity-30 text-white rounded backdrop-blur-sm"
-                        title="Move Right"
+                        className="p-1 bg-white/25 hover:bg-white/40 disabled:opacity-30 text-white rounded cursor-pointer"
+                        title="Move right"
                       >
                         <ArrowRight size={12} />
                       </button>
@@ -249,34 +234,33 @@ export default function MultiMediaUploader({
         </div>
       )}
 
-      {/* Dropzone for adding more files */}
       {currentValues.length < maxFiles && (
         <div
           onDragEnter={handleDrag}
           onDragOver={handleDrag}
           onDragLeave={handleDrag}
           onDrop={handleDrop}
-          className={`relative border-2 border-dashed rounded-xl ${
-            currentValues.length > 0 ? 'h-24' : 'h-36'
-          } flex flex-col items-center justify-center p-3 transition-all ${
+          className={`relative border-2 border-dashed rounded-lg ${
+            currentValues.length > 0 ? 'h-24' : 'h-32'
+          } flex flex-col items-center justify-center p-3 transition-colors ${
             dragActive
-              ? 'border-[#CA8A04] bg-[#CA8A04]/5'
-              : 'border-[#EFECE6] bg-[#FCFBF9] hover:border-[#CA8A04]/50'
+              ? 'border-[#8F6E47] bg-[#F5EFE6]/50'
+              : 'border-[#E8E2DA] bg-[#FAF9F7] hover:border-[#8F6E47]/60'
           }`}
         >
           {uploading ? (
-            <div className="flex flex-col items-center space-y-2 text-[#4E463F]">
-              <Loader2 size={20} className="animate-spin text-[#CA8A04]" />
+            <div className="flex flex-col items-center gap-1.5 text-[#68625B]">
+              <Loader2 size={20} className="animate-spin text-[#8F6E47]" />
               <span className="text-xs font-medium">{uploadProgress}</span>
             </div>
           ) : (
-            <div className="flex flex-col items-center space-y-1 text-center">
-              <Upload size={20} className="text-[#8A8177]" />
-              <span className="text-xs font-semibold text-[#1A1A1A]">
-                {currentValues.length > 0 ? 'Click or Drag to add more media' : 'Drag & drop media files here or browse'}
+            <div className="flex flex-col items-center gap-1 text-center">
+              <Upload size={18} className="text-[#68625B]" />
+              <span className="text-sm font-medium text-[#1C1917]">
+                {currentValues.length > 0 ? 'Add more photos or videos' : 'Drop photos or videos here'}
               </span>
-              <span className="text-[10px] text-[#8A8177]">
-                Images (PNG, JPG, WEBP) {acceptVideo && '& Videos (MP4, WEBM)'}
+              <span className="text-xs text-[#68625B]">
+                JPG, PNG, WebP{acceptVideo ? ', MP4, WebM' : ''}
               </span>
             </div>
           )}

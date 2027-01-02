@@ -1,14 +1,34 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
-import { Search, Plus, Image as ImageIcon, Edit, Trash2, Loader2, X, Download, Filter } from 'lucide-react';
+import {
+  Search,
+  Plus,
+  Image as ImageIcon,
+  Edit,
+  Trash2,
+  Loader2,
+  X,
+  Download,
+  MoreHorizontal,
+  Package,
+} from 'lucide-react';
 import { formatPrice } from '@/lib/data';
 import MultiMediaUploader from '@/components/admin/MultiMediaUploader';
 import SeoEditorCard from '@/components/admin/SeoEditorCard';
 import AdminConfirmationModal from '../components/AdminConfirmationModal';
 import { exportToCsv } from '../utils/exportToCsv';
+import {
+  ActionMenu,
+  AdminCard,
+  AdminEmptyState,
+  AdminPageHeader,
+  AdminStatusBadge,
+  CollapsibleSection,
+  SlideOverDrawer,
+} from '@/components/admin/ui';
 
 interface AdminProduct {
   id: string;
@@ -56,9 +76,13 @@ interface ProductsTabProps {
   brands: BrandItem[];
   deletingProductId: string | null;
   handleDeleteProduct: (id: string) => Promise<void>;
-  handleProductSubmit: (e: React.FormEvent<HTMLFormElement>, isEdit: boolean) => Promise<void>;
+  handleProductSubmit: (e: React.FormEvent<HTMLFormElement>, isEdit: boolean) => Promise<boolean>;
   loading: boolean;
 }
+
+const INPUT_CLASS =
+  'w-full text-sm py-2 px-3 border border-[#E8E2DA] rounded-lg focus:outline-none focus:border-[#8F6E47] bg-white text-[#1C1917] placeholder:text-[#9C948A]';
+const LABEL_CLASS = 'text-xs font-medium text-[#1C1917] mb-1';
 
 export default function ProductsTab({
   products,
@@ -67,7 +91,7 @@ export default function ProductsTab({
   deletingProductId,
   handleDeleteProduct,
   handleProductSubmit,
-  loading
+  loading,
 }: ProductsTabProps) {
   const searchParams = useSearchParams();
   const [productSearch, setProductSearch] = useState('');
@@ -76,18 +100,15 @@ export default function ProductsTab({
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
 
-  const [isAddProductOpen, setIsAddProductOpen] = useState(false);
-  const [editProductItem, setEditProductItem] = useState<AdminProduct | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(null);
   const [productMediaUrls, setProductMediaUrls] = useState<string[]>([]);
   const [imageAltsList, setImageAltsList] = useState<string[]>([]);
   const [faqsList, setFaqsList] = useState<Array<{ question: string; answer: string }>>([]);
-  const [modalTab, setModalTab] = useState<'general' | 'media' | 'faqs' | 'seo'>('general');
 
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 15;
 
-  // Confirmation Modal State
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -105,18 +126,38 @@ export default function ProductsTab({
     setShowLowStockOnly(searchParams.get('filter') === 'low-stock');
   }, [searchParams]);
 
-  const filteredProducts = products.filter(p => {
-    const matchesSearch = 
-      p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
-      p.brand.toLowerCase().includes(productSearch.toLowerCase()) ||
-      p.category.toLowerCase().includes(productSearch.toLowerCase());
-    const matchesStock = showLowStockOnly ? p.stockQuantity < 5 : true;
-    const matchesCategory = categoryFilter === 'all' || p.categoryId === categoryFilter;
-    const matchesBrand = brandFilter === 'all' || p.brandId === brandFilter;
-    const matchesStatus = statusFilter === 'all' || (statusFilter === 'active' ? p.isActive : !p.isActive);
+  const openAddDrawer = () => {
+    setEditingProduct(null);
+    setProductMediaUrls([]);
+    setImageAltsList([]);
+    setFaqsList([]);
+    setDrawerOpen(true);
+  };
 
-    return matchesSearch && matchesStock && matchesCategory && matchesBrand && matchesStatus;
-  });
+  const openEditDrawer = (product: AdminProduct) => {
+    setEditingProduct(product);
+    setProductMediaUrls(product.images || []);
+    setImageAltsList(product.imageAlts || []);
+    setFaqsList(product.faqs || []);
+    setDrawerOpen(true);
+  };
+
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    return products.filter((p) => {
+      const matchesSearch =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.brand.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q);
+      const matchesStock = showLowStockOnly ? p.stockQuantity < 5 : true;
+      const matchesCategory = categoryFilter === 'all' || p.categoryId === categoryFilter;
+      const matchesBrand = brandFilter === 'all' || p.brandId === brandFilter;
+      const matchesStatus = statusFilter === 'all' || (statusFilter === 'active' ? p.isActive : !p.isActive);
+
+      return matchesSearch && matchesStock && matchesCategory && matchesBrand && matchesStatus;
+    });
+  }, [products, productSearch, showLowStockOnly, categoryFilter, brandFilter, statusFilter]);
 
   const totalPages = Math.ceil(filteredProducts.length / pageSize) || 1;
   const paginatedProducts = filteredProducts.slice((currentPage - 1) * pageSize, currentPage * pageSize);
@@ -124,147 +165,180 @@ export default function ProductsTab({
   const requestDeleteProduct = (id: string, name: string) => {
     setConfirmModal({
       isOpen: true,
-      title: 'Delete Product',
-      message: `Are you sure you want to permanently delete "${name}"? This action cannot be undone.`,
+      title: 'Delete product?',
+      message: `Are you sure you want to remove "${name}" from your store? This cannot be undone.`,
       action: async () => {
         setIsModalLoading(true);
         await handleDeleteProduct(id);
         setIsModalLoading(false);
-        setConfirmModal(prev => ({ ...prev, isOpen: false }));
-      }
+        setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+      },
     });
   };
 
   const handleExportCsv = () => {
-    const headers = ['Product ID', 'Name', 'Slug', 'Brand', 'Category', 'Price (INR)', 'Sale Price (INR)', 'Stock Quantity', 'Status', 'Featured', 'Skin Type'];
-    const rows = filteredProducts.map(p => [
+    const headers = [
+      'Product ID',
+      'Name',
+      'Brand',
+      'Category',
+      'Price (INR)',
+      'Sale Price (INR)',
+      'Stock',
+      'Visibility',
+      'Featured',
+      'Skin Type',
+    ];
+    const rows = filteredProducts.map((p) => [
       p.id,
       p.name,
-      p.slug,
       p.brand,
       p.category,
       p.price,
       p.salePrice || '',
       p.stockQuantity,
-      p.isActive ? 'Active' : 'Draft',
+      p.isActive ? 'Live' : 'Hidden',
       p.isFeatured ? 'Yes' : 'No',
-      p.skinType
+      p.skinType,
     ]);
     exportToCsv('beautylooks_products', headers, rows);
   };
 
+  const isEdit = Boolean(editingProduct);
+  const formId = 'admin-product-form';
+
+  const stockTone = (qty: number) => {
+    if (qty <= 0) return 'danger' as const;
+    if (qty < 5) return 'warning' as const;
+    return 'success' as const;
+  };
+
   return (
-    <div className="space-y-6 animate-fade-in text-left">
+    <div className="space-y-5 animate-fade-in">
       <AdminConfirmationModal
         isOpen={confirmModal.isOpen}
         title={confirmModal.title}
         message={confirmModal.message}
-        isDanger={true}
+        confirmText="Delete"
+        isDanger
         isLoading={isModalLoading}
         onConfirm={confirmModal.action}
-        onClose={() => !isModalLoading && setConfirmModal(prev => ({ ...prev, isOpen: false }))}
+        onClose={() => !isModalLoading && setConfirmModal((prev) => ({ ...prev, isOpen: false }))}
       />
 
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-bold font-display">Products Catalog</h2>
-          <p className="text-sm text-[#8A8177]">Manage product details, multi-image galleries, categories, and inventory.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="px-4 py-2 bg-white border border-[#EFECE6] hover:bg-stone-50 rounded-xl text-xs font-semibold text-[#1C1917] flex items-center gap-2 shadow-2xs transition-colors"
-          >
-            <Download size={14} />
-            <span>Export CSV ({filteredProducts.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setProductMediaUrls([]);
-              setImageAltsList([]);
-              setFaqsList([]);
-              setModalTab('general');
-              setIsAddProductOpen(true);
-            }}
-            className="px-4 py-2 bg-[#CA8A04] text-white rounded-xl text-xs font-semibold uppercase tracking-wider hover:bg-[#1C1917] transition-all flex items-center space-x-1.5 shadow-sm cursor-pointer"
-          >
-            <Plus size={14} />
-            <span>Add Product</span>
-          </button>
-        </div>
-      </div>
+      <AdminPageHeader
+        title="Products"
+        description="Add items, update prices and stock, and control what shows on your store."
+        actions={
+          <>
+            <ActionMenu
+              ariaLabel="Product options"
+              trigger={<MoreHorizontal size={17} />}
+              buttonClassName="p-2 bg-white border border-[#E8E2DA] hover:bg-[#F5F3EF] rounded-lg text-[#1C1917] transition-colors cursor-pointer"
+              items={[
+                {
+                  label: `Export CSV (${filteredProducts.length})`,
+                  icon: <Download size={15} />,
+                  onClick: handleExportCsv,
+                },
+              ]}
+            />
+            <button
+              type="button"
+              onClick={openAddDrawer}
+              className="px-4 py-2 bg-[#8F6E47] hover:bg-[#785B38] text-white rounded-lg text-sm font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Plus size={16} />
+              Add product
+            </button>
+          </>
+        }
+      />
 
-      {/* Filter Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-[#EFECE6] shadow-2xs flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+      {/* Search & Filter Row */}
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5">
         <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A8177]" />
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9C948A]" />
           <input
             type="text"
-            placeholder="Search by Name, Brand, or Category..."
+            placeholder="Search by name, brand, or category…"
             value={productSearch}
-            onChange={e => { setProductSearch(e.target.value); setCurrentPage(1); }}
-            className="pl-9 pr-4 py-2 border border-[#EFECE6] rounded-xl text-xs focus:outline-none focus:border-[#CA8A04] bg-white w-full shadow-2xs"
+            onChange={(e) => {
+              setProductSearch(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="pl-9 pr-4 py-2 border border-[#E8E2DA] rounded-lg text-sm focus:outline-none focus:border-[#8F6E47] bg-white w-full text-[#1C1917] placeholder:text-[#9C948A]"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {showLowStockOnly && (
-            <div className="flex items-center gap-1.5 bg-red-100 text-red-700 px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-200">
-              <span>⚠️ Low Stock</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLowStockOnly(false);
-                  setCurrentPage(1);
-                  const url = new URL(window.location.href);
-                  url.searchParams.delete('filter');
-                  window.history.pushState({}, '', url.toString());
-                }}
-                className="hover:bg-red-200 rounded-full p-0.5 transition-colors"
-              >
-                <X size={14} />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowLowStockOnly(false);
+                setCurrentPage(1);
+                const url = new URL(window.location.href);
+                url.searchParams.delete('filter');
+                window.history.pushState({}, '', url.toString());
+              }}
+              className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer hover:bg-amber-100"
+            >
+              Low stock only
+              <X size={13} />
+            </button>
           )}
 
-          <div className="flex items-center gap-1.5 bg-[#FBF9F6] px-3 py-1.5 rounded-xl border border-[#EFECE6]">
-            <Filter size={13} className="text-[#8A8177]" />
-            <select
-              value={categoryFilter}
-              onChange={e => { setCategoryFilter(e.target.value); setCurrentPage(1); }}
-              className="bg-transparent text-xs font-semibold outline-none cursor-pointer text-[#1C1917]"
-            >
-              <option value="all">All Categories</option>
-              {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </div>
+          <select
+            value={categoryFilter}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="px-3 py-2 bg-white border border-[#E8E2DA] rounded-lg text-sm text-[#1C1917] focus:outline-none focus:border-[#8F6E47] cursor-pointer"
+          >
+            <option value="all">All categories</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
 
-          <div className="flex items-center gap-1.5 bg-[#FBF9F6] px-3 py-1.5 rounded-xl border border-[#EFECE6]">
-            <select
-              value={brandFilter}
-              onChange={e => { setBrandFilter(e.target.value); setCurrentPage(1); }}
-              className="bg-transparent text-xs font-semibold outline-none cursor-pointer text-[#1C1917]"
-            >
-              <option value="all">All Brands</option>
-              {brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-          </div>
+          <select
+            value={brandFilter}
+            onChange={(e) => {
+              setBrandFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="px-3 py-2 bg-white border border-[#E8E2DA] rounded-lg text-sm text-[#1C1917] focus:outline-none focus:border-[#8F6E47] cursor-pointer"
+          >
+            <option value="all">All brands</option>
+            {brands.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
 
-          <div className="flex items-center gap-1.5 bg-[#FBF9F6] px-3 py-1.5 rounded-xl border border-[#EFECE6]">
-            <select
-              value={statusFilter}
-              onChange={e => { setStatusFilter(e.target.value); setCurrentPage(1); }}
-              className="bg-transparent text-xs font-semibold outline-none cursor-pointer text-[#1C1917]"
-            >
-              <option value="all">All Statuses</option>
-              <option value="active">Active</option>
-              <option value="draft">Draft</option>
-            </select>
-          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="px-3 py-2 bg-white border border-[#E8E2DA] rounded-lg text-sm text-[#1C1917] focus:outline-none focus:border-[#8F6E47] cursor-pointer"
+          >
+            <option value="all">All status</option>
+            <option value="active">Live</option>
+            <option value="draft">Hidden</option>
+          </select>
 
-          {(productSearch || categoryFilter !== 'all' || brandFilter !== 'all' || statusFilter !== 'all' || showLowStockOnly) && (
+          {(productSearch ||
+            categoryFilter !== 'all' ||
+            brandFilter !== 'all' ||
+            statusFilter !== 'all' ||
+            showLowStockOnly) && (
             <button
               type="button"
               onClick={() => {
@@ -275,7 +349,7 @@ export default function ProductsTab({
                 setShowLowStockOnly(false);
                 setCurrentPage(1);
               }}
-              className="text-xs text-[#CA8A04] font-semibold px-2 hover:underline"
+              className="px-2 py-1.5 text-sm font-medium text-[#785B38] hover:underline cursor-pointer"
             >
               Reset
             </button>
@@ -283,777 +357,624 @@ export default function ProductsTab({
         </div>
       </div>
 
-      <div className="bg-white border border-[#EFECE6] rounded-2xl overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-        <table className="w-full min-w-[700px] text-left text-xs">
-          <thead>
-            <tr className="bg-[#FBF9F6] border-b border-[#EFECE6] uppercase font-bold text-[#8A8177] tracking-wider">
-              <th className="p-4">Item Details</th>
-              <th className="p-4">Media</th>
-              <th className="p-4">Price</th>
-              <th className="p-4">Stock</th>
-              <th className="p-4">Status</th>
-              <th className="p-4 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#EFECE6]">
-            {paginatedProducts.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="p-8 text-center text-[#8C8885]">No products match search filter.</td>
-              </tr>
-            ) : (
-              paginatedProducts.map(product => (
-                <tr key={product.id} className="hover:bg-[#FBF9F6]/50">
-                  <td className="p-4 flex items-center space-x-3">
-                    <div className="w-12 h-12 bg-[#FBF9F6] border border-[#EFECE6] rounded-xl overflow-hidden relative shrink-0 flex items-center justify-center">
-                      {product.images && product.images[0] ? (
-                        <Image src={product.images[0]} alt={product.name} fill sizes="100px" className="object-cover" />
-                      ) : (
-                        <ImageIcon size={16} className="text-[#8C8885]" />
-                      )}
-                    </div>
-                    <div>
-                      <span className="font-semibold block text-sm">{product.name}</span>
-                      <span className="text-[10px] text-[#8C8885] uppercase tracking-wider block">{product.brand} · {product.category}</span>
-                    </div>
-                  </td>
-                  <td className="p-4">
-                    <span className="px-2 py-1 rounded bg-[#FBF9F6] border border-[#EFECE6] text-[10px] font-bold text-[#5C554D] flex items-center gap-1 w-max">
-                      <ImageIcon size={12} /> {product.images?.length || 0} Files
-                    </span>
-                  </td>
-                  <td className="p-4">
-                    {product.salePrice ? (
-                      <div className="flex flex-col">
-                        <span className="text-[#CA8A04] font-bold text-xs">Sale: {formatPrice(product.salePrice)}</span>
-                        <span className="text-[10px] text-[#8C8885] font-light">Reg: {formatPrice(product.price)}</span>
-                      </div>
+      {/* Product List */}
+      <AdminCard>
+        {paginatedProducts.length === 0 ? (
+          <AdminEmptyState
+            icon={<Package size={20} />}
+            title="No products match"
+            description="Try clearing your search or filters, or add a new product."
+          />
+        ) : (
+          <>
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="bg-[#FAF9F7] border-b border-[#E8E2DA] text-xs font-medium text-[#68625B]">
+                    <th className="px-5 py-3">Product</th>
+                    <th className="px-4 py-3">Price</th>
+                    <th className="px-4 py-3">Stock</th>
+                    <th className="px-4 py-3">Visibility</th>
+                    <th className="px-5 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E8E2DA]">
+                  {paginatedProducts.map((product) => (
+                    <tr key={product.id} className="hover:bg-[#FAF9F7] transition-colors">
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-11 h-11 bg-[#F5F3EF] border border-[#E8E2DA] rounded-lg overflow-hidden relative shrink-0 flex items-center justify-center">
+                            {product.images?.[0] ? (
+                              <Image
+                                src={product.images[0]}
+                                alt={product.name}
+                                fill
+                                sizes="44px"
+                                className="object-cover"
+                              />
+                            ) : (
+                              <ImageIcon size={15} className="text-[#9C948A]" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-medium text-[#1C1917] truncate">{product.name}</p>
+                            <p className="text-xs text-[#68625B] truncate">
+                              {product.brand} · {product.category}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {product.salePrice ? (
+                          <div>
+                            <span className="font-semibold text-[#1C1917] tabular-nums">
+                              {formatPrice(product.salePrice)}
+                            </span>
+                            <span className="ml-1.5 text-xs text-[#9C948A] line-through tabular-nums">
+                              {formatPrice(product.price)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="font-medium text-[#1C1917] tabular-nums">
+                            {formatPrice(product.price)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <AdminStatusBadge
+                          label={product.stockQuantity <= 0 ? 'Out of stock' : `${product.stockQuantity} left`}
+                          tone={stockTone(product.stockQuantity)}
+                        />
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <AdminStatusBadge
+                          label={product.isActive ? 'Live' : 'Hidden'}
+                          tone={product.isActive ? 'success' : 'neutral'}
+                        />
+                      </td>
+                      <td className="px-5 py-3.5 text-right whitespace-nowrap space-x-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditDrawer(product)}
+                          className="p-2 border border-[#E8E2DA] hover:bg-[#F5F3EF] rounded-lg text-[#1C1917] transition-colors inline-flex cursor-pointer"
+                          aria-label={`Edit ${product.name}`}
+                        >
+                          <Edit size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => requestDeleteProduct(product.id, product.name)}
+                          disabled={deletingProductId === product.id}
+                          className="p-2 border border-[#E8E2DA] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 text-[#68625B] rounded-lg transition-colors inline-flex cursor-pointer disabled:opacity-50"
+                          aria-label={`Delete ${product.name}`}
+                        >
+                          {deletingProductId === product.id ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={14} />
+                          )}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Cards */}
+            <ul className="md:hidden divide-y divide-[#E8E2DA]">
+              {paginatedProducts.map((product) => (
+                <li key={product.id} className="p-4 flex items-start gap-3">
+                  <div className="w-12 h-12 bg-[#F5F3EF] border border-[#E8E2DA] rounded-lg overflow-hidden relative shrink-0 flex items-center justify-center">
+                    {product.images?.[0] ? (
+                      <Image
+                        src={product.images[0]}
+                        alt={product.name}
+                        fill
+                        sizes="48px"
+                        className="object-cover"
+                      />
                     ) : (
-                      <div className="flex flex-col">
-                        <span className="text-[#1C1917] font-semibold text-xs">{formatPrice(product.price)}</span>
-                        <span className="text-[10px] text-[#8C8885] font-light">No Sale</span>
-                      </div>
+                      <ImageIcon size={16} className="text-[#9C948A]" />
                     )}
-                  </td>
-                  <td className="p-4">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      product.stockQuantity > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
-                    }`}>
-                      {product.stockQuantity} Left
-                    </span>
-                  </td>
-                  <td className="p-4">
-                    <span className={`text-[10px] font-bold uppercase ${product.isActive ? 'text-emerald-600' : 'text-[#8C8885]'}`}>
-                      {product.isActive ? 'Active' : 'Draft'}
-                    </span>
-                  </td>
-                  <td className="p-4 text-right space-x-2">
-                    <button
-                      onClick={() => {
-                        setProductMediaUrls(product.images || []);
-                        setImageAltsList(product.imageAlts || []);
-                        setFaqsList(product.faqs || []);
-                        setModalTab('general');
-                        setEditProductItem(product);
-                      }}
-                      className="p-1.5 border border-[#EFECE6] hover:border-[#CA8A04] hover:text-[#CA8A04] rounded-lg transition-colors inline-block bg-white"
-                      title="Edit Product"
-                    >
-                      <Edit size={14} />
-                    </button>
-                    <button
-                      onClick={() => requestDeleteProduct(product.id, product.name)}
-                      className="p-1.5 border border-red-100 hover:border-red-600 hover:text-red-600 text-red-400 rounded-lg transition-colors inline-block bg-white"
-                      title="Delete Product"
-                    >
-                      {deletingProductId === product.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-        </div>
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-medium text-sm text-[#1C1917] truncate">{product.name}</p>
+                      <span className="font-semibold text-sm text-[#1C1917] shrink-0 tabular-nums">
+                        {formatPrice(product.salePrice || product.price)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#68625B] truncate">
+                      {product.brand} · {product.category}
+                    </p>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <AdminStatusBadge
+                          label={product.stockQuantity <= 0 ? 'Out of stock' : `${product.stockQuantity} left`}
+                          tone={stockTone(product.stockQuantity)}
+                        />
+                        <AdminStatusBadge
+                          label={product.isActive ? 'Live' : 'Hidden'}
+                          tone={product.isActive ? 'success' : 'neutral'}
+                        />
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditDrawer(product)}
+                          className="p-1.5 border border-[#E8E2DA] rounded-lg text-[#1C1917]"
+                          aria-label={`Edit ${product.name}`}
+                        >
+                          <Edit size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => requestDeleteProduct(product.id, product.name)}
+                          className="p-1.5 border border-[#E8E2DA] rounded-lg text-rose-700"
+                          aria-label={`Delete ${product.name}`}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
 
-        {/* Pagination Footer */}
-        <div className="p-4 bg-[#FBF9F6] border-t border-[#EFECE6] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-          <span className="text-[#8A8177]">
-            Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, filteredProducts.length)} of {filteredProducts.length} products
-          </span>
-          <div className="flex items-center space-x-2">
-            <button
-              type="button"
-              disabled={currentPage <= 1}
-              onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-              className="px-3 py-1.5 rounded-lg border border-[#EFECE6] bg-white hover:bg-stone-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold transition-colors"
-            >
-              Previous
-            </button>
-            <span className="px-3 font-semibold text-[#1C1917]">
-              Page {currentPage} of {totalPages}
+        {/* Pagination */}
+        {filteredProducts.length > pageSize && (
+          <div className="px-4 py-3 bg-[#FAF9F7] border-t border-[#E8E2DA] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#68625B]">
+            <span>
+              Showing {(currentPage - 1) * pageSize + 1}–
+              {Math.min(currentPage * pageSize, filteredProducts.length)} of {filteredProducts.length}
             </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={currentPage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                className="px-3 py-1.5 rounded-lg border border-[#E8E2DA] bg-white text-[#1C1917] font-medium hover:bg-[#F5F3EF] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Previous
+              </button>
+              <span className="px-2 font-medium text-[#1C1917]">
+                {currentPage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+                className="px-3 py-1.5 rounded-lg border border-[#E8E2DA] bg-white text-[#1C1917] font-medium hover:bg-[#F5F3EF] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </AdminCard>
+
+      {/* Unified Add / Edit Product Drawer */}
+      <SlideOverDrawer
+        isOpen={drawerOpen}
+        onClose={() => !loading && setDrawerOpen(false)}
+        title={isEdit ? 'Edit product' : 'Add product'}
+        subtitle={
+          isEdit
+            ? editingProduct?.name
+            : 'Fill in the basics below. Extra details are tucked away underneath.'
+        }
+        size="xl"
+        footer={
+          <>
             <button
               type="button"
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-              className="px-3 py-1.5 rounded-lg border border-[#EFECE6] bg-white hover:bg-stone-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold transition-colors"
+              disabled={loading}
+              onClick={() => setDrawerOpen(false)}
+              className="px-4 py-2 border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] rounded-lg text-sm font-medium text-[#1C1917] cursor-pointer disabled:opacity-50"
             >
-              Next
+              Cancel
             </button>
-          </div>
-        </div>
-      </div>
+            <button
+              type="submit"
+              form={formId}
+              disabled={loading}
+              className="px-5 py-2 bg-[#8F6E47] hover:bg-[#785B38] text-white rounded-lg text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
+            >
+              {loading && <Loader2 size={14} className="animate-spin" />}
+              {isEdit ? 'Save changes' : 'Save product'}
+            </button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          key={editingProduct?.id || 'new-product'}
+          onSubmit={async (e) => {
+            const ok = await handleProductSubmit(e, isEdit);
+            if (ok) setDrawerOpen(false);
+          }}
+          className="space-y-4"
+        >
+          {isEdit && <input type="hidden" name="id" value={editingProduct!.id} />}
 
-      {/* ADD PRODUCT MODAL */}
-      {isAddProductOpen && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#EFECE6] w-[calc(100%-2rem)] max-w-3xl rounded-2xl shadow-2xl overflow-hidden text-left flex flex-col max-h-[90vh] animate-fade-in">
-            <div className="p-6 border-b border-[#EFECE6] flex justify-between items-center bg-[#FBF9F6]">
-              <div>
-                <h3 className="font-display font-semibold text-lg text-[#1C1917]">Add New Catalog Product</h3>
-                <p className="text-[10px] text-[#8C8885] uppercase tracking-wider mt-0.5">Upload product images/videos and enter inventory details</p>
-              </div>
-              <button onClick={() => setIsAddProductOpen(false)} className="text-[#8C8885] hover:text-[#1C1917] p-1.5 rounded-full hover:bg-[#EFECE6]/50">
-                <X size={16} />
-              </button>
+          {/* Essentials */}
+          <AdminCard padding="md" className="space-y-4">
+            <h3 className="text-sm font-semibold text-[#1C1917]">Basic info</h3>
+
+            <div className="flex flex-col">
+              <label className={LABEL_CLASS}>Product name *</label>
+              <input
+                type="text"
+                name="name"
+                required
+                defaultValue={editingProduct?.name || ''}
+                placeholder="e.g., Oxylife Facial Kit"
+                className={INPUT_CLASS}
+              />
             </div>
 
-            {/* Tab Navigation */}
-            <div className="flex border-b border-[#EFECE6] bg-[#FBF9F6] px-6 gap-1 overflow-x-auto">
-              {[
-                { id: 'general' as const, label: 'General Info' },
-                { id: 'media' as const, label: `Media (${productMediaUrls.length})` },
-                { id: 'faqs' as const, label: `FAQs (${faqsList.length})` },
-                { id: 'seo' as const, label: 'SEO & Details' },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setModalTab(tab.id)}
-                  className={`py-3 px-4 border-b-2 text-xs font-bold uppercase tracking-wider transition-all ${
-                    modalTab === tab.id ? 'border-[#CA8A04] text-[#1C1917]' : 'border-transparent text-[#8A8177] hover:text-[#1C1917]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <form onSubmit={async (e) => {
-              await handleProductSubmit(e, false);
-              setIsAddProductOpen(false);
-            }} className="flex-1 overflow-y-auto p-6 space-y-6">
-              {/* Tab: General Info */}
-              <div className={modalTab === 'general' ? '' : 'hidden'}>
-                <div className="space-y-4">
-                  <div className="flex flex-col">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Product Name *</label>
-                    <input type="text" name="name" required placeholder="e.g. Oxylife Face Facial Kit" className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="flex flex-col">
-                      <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Price (₹) *</label>
-                      <input type="number" name="price" required min="0" placeholder="1200" className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-                    </div>
-                    <div className="flex flex-col">
-                      <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Sale Price (₹)</label>
-                      <input type="number" name="salePrice" min="0" placeholder="999" className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="flex flex-col">
-                      <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Category</label>
-                      <select name="categoryId" className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white">
-                        <option value="">No Category</option>
-                        {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                      </select>
-                    </div>
-                    <div className="flex flex-col">
-                      <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Brand</label>
-                      <select name="brandId" className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white">
-                        <option value="">No Brand</option>
-                        {brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="flex flex-col">
-                      <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Skin Type</label>
-                      <select name="skinType" className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white">
-                        <option value="all">All Skin Types</option>
-                        <option value="oily">Oily</option>
-                        <option value="dry">Dry</option>
-                        <option value="combination">Combination</option>
-                        <option value="sensitive">Sensitive</option>
-                      </select>
-                    </div>
-                    <div className="flex flex-col">
-                      <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Stock Count</label>
-                      <input type="number" name="stockQuantity" defaultValue="15" min="0" className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Short Tagline</label>
-                    <input type="text" name="shortDescription" placeholder="Brief summary of benefits" className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-                  </div>
-
-                  <div className="flex flex-col">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Full Description *</label>
-                    <textarea name="description" required rows={3} placeholder="Full product details..." className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-                  </div>
-
-                  <div className="flex items-center space-x-6 pt-2">
-                    <div className="flex items-center space-x-2">
-                      <input type="checkbox" name="isFeatured" value="true" id="isFeaturedAdd" defaultChecked className="rounded border-border text-[#CA8A04] focus:ring-[#CA8A04]" />
-                      <label htmlFor="isFeaturedAdd" className="text-xs text-[#5C554D] cursor-pointer select-none">Featured Product</label>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <input type="checkbox" name="isActive" value="true" id="isActiveAdd" defaultChecked className="rounded border-border text-[#CA8A04] focus:ring-[#CA8A04]" />
-                      <label htmlFor="isActiveAdd" className="text-xs text-[#5C554D] cursor-pointer select-none">Active & Visible</label>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Tab: Media (Add) */}
-              <div className={modalTab === 'media' ? 'space-y-4' : 'hidden'}>
-                <MultiMediaUploader
-                  label="Product Images & Videos"
-                  folder="products"
-                  currentValues={productMediaUrls}
-                  onChange={setProductMediaUrls}
-                  maxFiles={8}
-                  acceptVideo={true}
-                  required
-                />
-                {productMediaUrls.length > 0 && (
-                  <div className="space-y-2 p-3 bg-[#FBF9F6] border border-[#EFECE6] rounded-xl">
-                    <p className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D]">
-                      Photo Alt Text (Helps Google Image Search)
-                    </p>
-                    {productMediaUrls.map((_, idx) => (
-                      <input
-                        key={idx}
-                        type="text"
-                        placeholder={`Image ${idx + 1} description (e.g. Lotus Gold Facial Kit box front)`}
-                        value={imageAltsList[idx] || ''}
-                        onChange={(e) => {
-                          const next = [...imageAltsList];
-                          next[idx] = e.target.value;
-                          setImageAltsList(next);
-                        }}
-                        className="w-full text-xs py-2 px-3 border border-[#EFECE6] rounded-lg focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                    ))}
-                  </div>
-                )}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="flex flex-col">
+                <label className={LABEL_CLASS}>Regular price (₹) *</label>
                 <input
-                  type="hidden"
-                  name="imageAlts"
-                  value={JSON.stringify(productMediaUrls.map((_, i) => (imageAltsList[i] || '').trim()))}
+                  type="number"
+                  name="price"
+                  required
+                  min="0"
+                  defaultValue={editingProduct?.price ?? ''}
+                  placeholder="1200"
+                  className={INPUT_CLASS}
                 />
               </div>
+              <div className="flex flex-col">
+                <label className={LABEL_CLASS}>Sale price (₹)</label>
+                <input
+                  type="number"
+                  name="salePrice"
+                  min="0"
+                  defaultValue={editingProduct?.salePrice ?? ''}
+                  placeholder="Optional"
+                  className={INPUT_CLASS}
+                />
+              </div>
+              <div className="flex flex-col">
+                <label className={LABEL_CLASS}>Stock quantity</label>
+                <input
+                  type="number"
+                  name="stockQuantity"
+                  min="0"
+                  defaultValue={editingProduct?.stockQuantity ?? 15}
+                  className={INPUT_CLASS}
+                />
+              </div>
+            </div>
 
-              {/* Tab: SEO & Details (Add) */}
-              <div className={modalTab === 'seo' ? 'space-y-4' : 'hidden'}>
-                <SeoEditorCard
-                  fallbackTitle="Product Name — ₹Price"
-                  fallbackDescription="Buy genuine skincare and facial kits online in India with fast delivery from Mumbai."
-                  urlPath="/products/new-product"
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="flex flex-col">
+                <label className={LABEL_CLASS}>Category</label>
+                <select
+                  name="categoryId"
+                  defaultValue={editingProduct?.categoryId || ''}
+                  className={INPUT_CLASS}
                 >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="flex flex-col">
-                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                        SKU Code (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        name="sku"
-                        placeholder="e.g. BLM-LOT-GOLD-250"
-                        className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                    </div>
-                    <div className="flex flex-col">
-                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                        Barcode / GTIN / EAN (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        name="gtin"
-                        pattern="[0-9]{8,14}"
-                        title="8 to 14 digit barcode number"
-                        placeholder="e.g. 8901234567890"
-                        className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                    </div>
-                    <div className="flex flex-col">
-                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                        HSN Code (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        name="hsnCode"
-                        maxLength={8}
-                        placeholder="Default: 3304"
-                        className="w-full text-sm font-mono uppercase placeholder:normal-case placeholder:font-sans py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                    </div>
-                    <div className="flex flex-col">
-                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                        GST Rate % (Optional)
-                      </label>
-                      <input
-                        type="number"
-                        name="gstRate"
-                        min={0}
-                        max={28}
-                        step="0.01"
-                        placeholder="Default: 18"
-                        className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                    </div>
-                  </div>
-                </SeoEditorCard>
+                  <option value="">None</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-col">
+                <label className={LABEL_CLASS}>Brand</label>
+                <select
+                  name="brandId"
+                  defaultValue={editingProduct?.brandId || ''}
+                  className={INPUT_CLASS}
+                >
+                  <option value="">None</option>
+                  {brands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-col">
+                <label className={LABEL_CLASS}>Skin type</label>
+                <select
+                  name="skinType"
+                  defaultValue={editingProduct?.skinType || 'all'}
+                  className={INPUT_CLASS}
+                >
+                  <option value="all">All skin types</option>
+                  <option value="oily">Oily</option>
+                  <option value="dry">Dry</option>
+                  <option value="combination">Combination</option>
+                  <option value="sensitive">Sensitive</option>
+                </select>
+              </div>
+            </div>
 
-                <div className="space-y-3">
-                  <div className="flex flex-col">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                      Key Ingredients (Optional)
-                    </label>
-                    <textarea
-                      name="ingredients"
-                      rows={2}
-                      placeholder="e.g. Niacinamide, Hyaluronic Acid, 24K Gold Dust, Aloe Vera..."
-                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-col">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                      How to Use (Optional)
-                    </label>
-                    <textarea
-                      name="howToUse"
-                      rows={2}
-                      placeholder="Step-by-step usage instructions..."
-                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-col">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                      Key Benefits (Optional)
-                    </label>
-                    <textarea
-                      name="benefits"
-                      rows={2}
-                      placeholder="One benefit per line (e.g. Brightens dull skin, Deeply hydrates pores)..."
-                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
-                    />
-                  </div>
+            <div className="flex flex-col">
+              <label className={LABEL_CLASS}>Short summary</label>
+              <input
+                type="text"
+                name="shortDescription"
+                defaultValue={editingProduct?.shortDescription || ''}
+                placeholder="One line highlighting what it does"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className={LABEL_CLASS}>Description *</label>
+              <textarea
+                name="description"
+                required
+                rows={4}
+                defaultValue={editingProduct?.description || ''}
+                placeholder="Describe this product clearly for shoppers…"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-6 pt-1">
+              <label className="inline-flex items-center gap-2 text-sm text-[#1C1917] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  name="isActive"
+                  value="true"
+                  defaultChecked={editingProduct ? editingProduct.isActive : true}
+                  className="rounded border-[#E8E2DA] accent-[#8F6E47]"
+                />
+                Show on store
+              </label>
+              <label className="inline-flex items-center gap-2 text-sm text-[#1C1917] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  name="isFeatured"
+                  value="true"
+                  defaultChecked={editingProduct ? editingProduct.isFeatured : false}
+                  className="rounded border-[#E8E2DA] accent-[#8F6E47]"
+                />
+                Feature on homepage
+              </label>
+            </div>
+          </AdminCard>
+
+          {/* Photos & Videos */}
+          <AdminCard padding="md" className="space-y-3">
+            <h3 className="text-sm font-semibold text-[#1C1917]">Photos & videos</h3>
+            <MultiMediaUploader
+              label="Product gallery"
+              folder="products"
+              currentValues={productMediaUrls}
+              onChange={setProductMediaUrls}
+              maxFiles={8}
+              acceptVideo
+              required
+            />
+          </AdminCard>
+
+          {/* Optional Details (Progressive Disclosure) */}
+          <div className="space-y-3">
+            <p className="text-xs font-medium text-[#68625B] px-1">
+              Optional details
+            </p>
+
+            <CollapsibleSection
+              keepMounted
+              title="Ingredients, usage & benefits"
+              description="Shown in the product details tabs on your store"
+            >
+              <div className="space-y-3">
+                <div className="flex flex-col">
+                  <label className={LABEL_CLASS}>Key ingredients</label>
+                  <textarea
+                    name="ingredients"
+                    rows={2}
+                    defaultValue={editingProduct?.ingredients || ''}
+                    placeholder="e.g., Niacinamide, Hyaluronic Acid, Aloe Vera"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div className="flex flex-col">
+                  <label className={LABEL_CLASS}>How to use</label>
+                  <textarea
+                    name="howToUse"
+                    rows={2}
+                    defaultValue={editingProduct?.howToUse || ''}
+                    placeholder="Simple step-by-step instructions"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div className="flex flex-col">
+                  <label className={LABEL_CLASS}>Key benefits</label>
+                  <textarea
+                    name="benefits"
+                    rows={2}
+                    defaultValue={editingProduct?.benefits || ''}
+                    placeholder="One benefit per line"
+                    className={INPUT_CLASS}
+                  />
                 </div>
               </div>
+            </CollapsibleSection>
 
-              {/* Tab: FAQs */}
-              <div className={modalTab === 'faqs' ? '' : 'hidden'}>
-                <div className="space-y-3">
-                  <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl text-[11px] text-amber-900 leading-relaxed">
-                    <span>💡 <strong>Storewide Common FAQs Fallback:</strong> If left blank, this product automatically displays the storewide Common FAQs configured in the <strong>Common FAQs</strong> sidebar tab.</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D]">Product FAQs (Optional)</label>
+            <CollapsibleSection
+              keepMounted
+              title="Tax & inventory codes"
+              description="Leave blank to use your store defaults"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="flex flex-col">
+                  <label className={LABEL_CLASS}>Item code (SKU)</label>
+                  <input
+                    type="text"
+                    name="sku"
+                    defaultValue={editingProduct?.sku || ''}
+                    placeholder="e.g., BLM-GOLD-250"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div className="flex flex-col">
+                  <label className={LABEL_CLASS}>Barcode (8–14 digits)</label>
+                  <input
+                    type="text"
+                    name="gtin"
+                    pattern="[0-9]{8,14}"
+                    title="Enter an 8 to 14 digit barcode number"
+                    defaultValue={editingProduct?.gtin || ''}
+                    placeholder="e.g., 8901234567890"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div className="flex flex-col">
+                  <label className={LABEL_CLASS}>HSN code</label>
+                  <input
+                    type="text"
+                    name="hsnCode"
+                    maxLength={8}
+                    defaultValue={editingProduct?.hsnCode || ''}
+                    placeholder="Uses default (3304)"
+                    className={`${INPUT_CLASS} font-mono uppercase placeholder:normal-case placeholder:font-sans`}
+                  />
+                </div>
+                <div className="flex flex-col">
+                  <label className={LABEL_CLASS}>GST rate (%)</label>
+                  <input
+                    type="number"
+                    name="gstRate"
+                    min={0}
+                    max={28}
+                    step="0.01"
+                    defaultValue={editingProduct?.gstRate ?? ''}
+                    placeholder="Uses default (18%)"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+              </div>
+            </CollapsibleSection>
+
+            <CollapsibleSection
+              keepMounted
+              title="Product FAQs"
+              badge={faqsList.length > 0 ? `${faqsList.length}` : undefined}
+              description="If left empty, your Common FAQs show automatically"
+            >
+              <div className="space-y-3">
+                {faqsList.map((faq, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 bg-white border border-[#E8E2DA] rounded-lg space-y-2"
+                  >
+                    <input
+                      type="text"
+                      placeholder="Question"
+                      value={faq.question}
+                      onChange={(e) => {
+                        const updated = [...faqsList];
+                        updated[idx] = { ...updated[idx], question: e.target.value };
+                        setFaqsList(updated);
+                      }}
+                      className={INPUT_CLASS}
+                    />
+                    <textarea
+                      placeholder="Answer"
+                      rows={2}
+                      value={faq.answer}
+                      onChange={(e) => {
+                        const updated = [...faqsList];
+                        updated[idx] = { ...updated[idx], answer: e.target.value };
+                        setFaqsList(updated);
+                      }}
+                      className={INPUT_CLASS}
+                    />
                     <button
                       type="button"
-                      onClick={() => setFaqsList([...faqsList, { question: '', answer: '' }])}
-                      className="text-[10px] font-bold uppercase tracking-wider text-[#CA8A04] hover:text-[#1C1917] transition-colors flex items-center gap-1"
+                      onClick={() => setFaqsList(faqsList.filter((_, i) => i !== idx))}
+                      className="text-xs font-medium text-rose-700 hover:underline cursor-pointer"
                     >
-                      <Plus size={12} /> Add FAQ
+                      Remove question
                     </button>
                   </div>
-                  {faqsList.map((faq, idx) => (
-                    <div key={idx} className="p-3 bg-[#FBF9F6] border border-[#EFECE6] rounded-xl space-y-2 relative">
-                      <input
-                        type="text"
-                        placeholder="Question (e.g. How often should I use this?)"
-                        value={faq.question}
-                        onChange={(e) => {
-                          const updated = [...faqsList];
-                          updated[idx] = { ...updated[idx], question: e.target.value };
-                          setFaqsList(updated);
-                        }}
-                        className="w-full text-xs py-2 px-3 border border-[#EFECE6] rounded-lg focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                      <textarea
-                        placeholder="Answer..."
-                        rows={2}
-                        value={faq.answer}
-                        onChange={(e) => {
-                          const updated = [...faqsList];
-                          updated[idx] = { ...updated[idx], answer: e.target.value };
-                          setFaqsList(updated);
-                        }}
-                        className="w-full text-xs py-2 px-3 border border-[#EFECE6] rounded-lg focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setFaqsList(faqsList.filter((_, i) => i !== idx))}
-                        className="text-red-500 text-[10px] font-bold uppercase tracking-wider hover:text-red-700"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                  <input type="hidden" name="faqs" value={JSON.stringify(faqsList.filter(f => f.question.trim() && f.answer.trim()))} />
-                </div>
-              </div>
-
-              <div className="flex justify-end space-x-3 pt-4 border-t border-[#EFECE6]">
-                <button type="button" onClick={() => setIsAddProductOpen(false)} className="px-5 py-2.5 border border-[#EFECE6] rounded-xl text-xs font-semibold hover:bg-[#FBF9F6]">Cancel</button>
-                <button type="submit" disabled={loading} className="bg-[#CA8A04] hover:bg-[#1C1917] text-white px-6 py-2.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-md transition-all">
-                  {loading && <Loader2 size={12} className="animate-spin" />}
-                  <span>Save Product</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* EDIT PRODUCT MODAL */}
-      {editProductItem && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#EFECE6] w-[calc(100%-2rem)] max-w-3xl rounded-2xl shadow-2xl overflow-hidden text-left flex flex-col max-h-[90vh] animate-fade-in">
-            <div className="p-6 border-b border-[#EFECE6] flex justify-between items-center bg-[#FBF9F6]">
-              <div>
-                <h3 className="font-display font-semibold text-lg text-[#1C1917]">Edit Product Details</h3>
-                <p className="text-[10px] text-[#8C8885] uppercase tracking-wider mt-0.5">Modify properties of {editProductItem.name}</p>
-              </div>
-              <button onClick={() => setEditProductItem(null)} className="text-[#8C8885] hover:text-[#1C1917] p-1.5 rounded-full hover:bg-[#EFECE6]/50">
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Tab Navigation */}
-            <div className="flex border-b border-[#EFECE6] bg-[#FBF9F6] px-6 gap-1 overflow-x-auto">
-              {[
-                { id: 'general' as const, label: 'General Info' },
-                { id: 'media' as const, label: `Media (${productMediaUrls.length})` },
-                { id: 'faqs' as const, label: `FAQs (${faqsList.length})` },
-                { id: 'seo' as const, label: 'SEO & Details' },
-              ].map((tab) => (
+                ))}
                 <button
-                  key={tab.id}
                   type="button"
-                  onClick={() => setModalTab(tab.id)}
-                  className={`py-3 px-4 border-b-2 text-xs font-bold uppercase tracking-wider transition-all ${
-                    modalTab === tab.id ? 'border-[#CA8A04] text-[#1C1917]' : 'border-transparent text-[#8A8177] hover:text-[#1C1917]'
-                  }`}
+                  onClick={() => setFaqsList([...faqsList, { question: '', answer: '' }])}
+                  className="px-3 py-1.5 rounded-lg border border-[#E8E2DA] bg-white hover:bg-[#F5F3EF] text-xs font-medium text-[#1C1917] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  {tab.label}
+                  <Plus size={13} />
+                  Add question
                 </button>
-              ))}
-            </div>
-
-            <form onSubmit={async (e) => {
-              await handleProductSubmit(e, true);
-              setEditProductItem(null);
-            }} className="flex-1 overflow-y-auto p-6 space-y-6">
-              <input type="hidden" name="id" value={editProductItem.id} />
-
-              {/* Tab: General Info */}
-              <div className={modalTab === 'general' ? '' : 'hidden'}>
-                <div className="space-y-4">
-                  <div className="flex flex-col">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Product Name *</label>
-                    <input type="text" name="name" defaultValue={editProductItem.name} required className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="flex flex-col">
-                      <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Price (₹) *</label>
-                      <input type="number" name="price" defaultValue={editProductItem.price} required min="0" className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-                    </div>
-                    <div className="flex flex-col">
-                      <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Sale Price (₹)</label>
-                      <input type="number" name="salePrice" defaultValue={editProductItem.salePrice || ''} min="0" className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="flex flex-col">
-                      <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Category</label>
-                      <select name="categoryId" defaultValue={editProductItem.categoryId || ''} className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white">
-                        <option value="">No Category</option>
-                        {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                      </select>
-                    </div>
-                    <div className="flex flex-col">
-                      <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Brand</label>
-                      <select name="brandId" defaultValue={editProductItem.brandId || ''} className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white">
-                        <option value="">No Brand</option>
-                        {brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="flex flex-col">
-                      <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Skin Type</label>
-                      <select name="skinType" defaultValue={editProductItem.skinType} className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white">
-                        <option value="all">All Skin Types</option>
-                        <option value="oily">Oily</option>
-                        <option value="dry">Dry</option>
-                        <option value="combination">Combination</option>
-                        <option value="sensitive">Sensitive</option>
-                      </select>
-                    </div>
-                    <div className="flex flex-col">
-                      <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Stock Count</label>
-                      <input type="number" name="stockQuantity" defaultValue={editProductItem.stockQuantity} min="0" className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Short Tagline</label>
-                    <input type="text" name="shortDescription" defaultValue={editProductItem.shortDescription || ''} className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-                  </div>
-
-                  <div className="flex flex-col">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">Full Description *</label>
-                    <textarea name="description" defaultValue={editProductItem.description} required rows={3} className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none" />
-                  </div>
-
-                  <div className="flex items-center space-x-6 pt-2">
-                    <div className="flex items-center space-x-2">
-                      <input type="checkbox" name="isFeatured" value="true" id="isFeaturedEdit" defaultChecked={editProductItem.isFeatured} className="rounded border-border text-[#CA8A04] focus:ring-[#CA8A04]" />
-                      <label htmlFor="isFeaturedEdit" className="text-xs text-[#5C554D] cursor-pointer select-none">Featured Product</label>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <input type="checkbox" name="isActive" value="true" id="isActiveEdit" defaultChecked={editProductItem.isActive} className="rounded border-border text-[#CA8A04] focus:ring-[#CA8A04]" />
-                      <label htmlFor="isActiveEdit" className="text-xs text-[#5C554D] cursor-pointer select-none">Active & Visible</label>
-                    </div>
-                  </div>
-                </div>
               </div>
+            </CollapsibleSection>
 
-              {/* Tab: Media (Edit) */}
-              <div className={modalTab === 'media' ? 'space-y-4' : 'hidden'}>
-                <MultiMediaUploader
-                  label="Product Images & Videos"
-                  folder="products"
-                  currentValues={productMediaUrls}
-                  onChange={setProductMediaUrls}
-                  maxFiles={8}
-                  acceptVideo={true}
-                  required
-                />
-                {productMediaUrls.length > 0 && (
-                  <div className="space-y-2 p-3 bg-[#FBF9F6] border border-[#EFECE6] rounded-xl">
-                    <p className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D]">
-                      Photo Alt Text (Helps Google Image Search)
-                    </p>
-                    {productMediaUrls.map((_, idx) => (
-                      <input
-                        key={idx}
-                        type="text"
-                        placeholder={`Image ${idx + 1} description (e.g. ${editProductItem.name} front view)`}
-                        value={imageAltsList[idx] || ''}
-                        onChange={(e) => {
-                          const next = [...imageAltsList];
-                          next[idx] = e.target.value;
-                          setImageAltsList(next);
-                        }}
-                        className="w-full text-xs py-2 px-3 border border-[#EFECE6] rounded-lg focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                    ))}
-                  </div>
-                )}
-                <input
-                  type="hidden"
-                  name="imageAlts"
-                  value={JSON.stringify(productMediaUrls.map((_, i) => (imageAltsList[i] || '').trim()))}
-                />
-              </div>
+            <CollapsibleSection
+              keepMounted
+              title="Google search preview"
+              description="Optional — leave blank to use automatic text"
+            >
+              <SeoEditorCard
+                embedded
+                initialMetaTitle={editingProduct?.metaTitle}
+                initialMetaDescription={editingProduct?.metaDescription}
+                fallbackTitle={
+                  editingProduct
+                    ? `${editingProduct.name} — ₹${editingProduct.salePrice || editingProduct.price}`
+                    : 'Product Name'
+                }
+                fallbackDescription={
+                  editingProduct?.shortDescription ||
+                  editingProduct?.description ||
+                  'Buy genuine skincare and facial kits online in India with fast delivery from Mumbai.'
+                }
+                urlPath={editingProduct ? `/products/${editingProduct.slug}` : '/products/new-product'}
+              />
 
-              {/* Tab: SEO & Details (Edit) */}
-              <div className={modalTab === 'seo' ? 'space-y-4' : 'hidden'}>
-                <SeoEditorCard
-                  key={editProductItem.id}
-                  initialMetaTitle={editProductItem.metaTitle}
-                  initialMetaDescription={editProductItem.metaDescription}
-                  fallbackTitle={`${editProductItem.name} — ₹${editProductItem.salePrice || editProductItem.price}`}
-                  fallbackDescription={
-                    editProductItem.shortDescription ||
-                    editProductItem.description ||
-                    `Buy genuine ${editProductItem.name} online at Beauty Looks Mumbai.`
-                  }
-                  urlPath={`/products/${editProductItem.slug}`}
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="flex flex-col">
-                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                        SKU Code (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        name="sku"
-                        defaultValue={editProductItem.sku || ''}
-                        placeholder="e.g. BLM-LOT-GOLD-250"
-                        className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                    </div>
-                    <div className="flex flex-col">
-                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                        Barcode / GTIN / EAN (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        name="gtin"
-                        defaultValue={editProductItem.gtin || ''}
-                        pattern="[0-9]{8,14}"
-                        title="8 to 14 digit barcode number"
-                        placeholder="e.g. 8901234567890"
-                        className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                    </div>
-                    <div className="flex flex-col">
-                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                        HSN Code (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        name="hsnCode"
-                        defaultValue={editProductItem.hsnCode || ''}
-                        maxLength={8}
-                        placeholder="Default: 3304"
-                        className="w-full text-sm font-mono uppercase placeholder:normal-case placeholder:font-sans py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                    </div>
-                    <div className="flex flex-col">
-                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                        GST Rate % (Optional)
-                      </label>
-                      <input
-                        type="number"
-                        name="gstRate"
-                        defaultValue={editProductItem.gstRate ?? ''}
-                        min={0}
-                        max={28}
-                        step="0.01"
-                        placeholder="Default: 18"
-                        className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                    </div>
-                  </div>
-                </SeoEditorCard>
-
-                <div className="space-y-3">
-                  <div className="flex flex-col">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                      Key Ingredients (Optional)
-                    </label>
-                    <textarea
-                      name="ingredients"
-                      defaultValue={editProductItem.ingredients || ''}
-                      rows={2}
-                      placeholder="e.g. Niacinamide, Hyaluronic Acid, 24K Gold Dust, Aloe Vera..."
-                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+              {productMediaUrls.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <p className="text-xs font-medium text-[#1C1917]">
+                    Short photo descriptions (for accessibility & Google Images)
+                  </p>
+                  {productMediaUrls.map((_, idx) => (
+                    <input
+                      key={idx}
+                      type="text"
+                      placeholder={`Photo ${idx + 1} description`}
+                      value={imageAltsList[idx] || ''}
+                      onChange={(e) => {
+                        const next = [...imageAltsList];
+                        next[idx] = e.target.value;
+                        setImageAltsList(next);
+                      }}
+                      className={INPUT_CLASS}
                     />
-                  </div>
-                  <div className="flex flex-col">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                      How to Use (Optional)
-                    </label>
-                    <textarea
-                      name="howToUse"
-                      defaultValue={editProductItem.howToUse || ''}
-                      rows={2}
-                      placeholder="Step-by-step usage instructions..."
-                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-col">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
-                      Key Benefits (Optional)
-                    </label>
-                    <textarea
-                      name="benefits"
-                      defaultValue={editProductItem.benefits || ''}
-                      rows={2}
-                      placeholder="One benefit per line (e.g. Brightens dull skin, Deeply hydrates pores)..."
-                      className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Tab: FAQs */}
-              <div className={modalTab === 'faqs' ? '' : 'hidden'}>
-                <div className="space-y-3">
-                  <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl text-[11px] text-amber-900 leading-relaxed">
-                    <span>💡 <strong>Storewide Common FAQs Fallback:</strong> If left blank, this product automatically displays the storewide Common FAQs configured in the <strong>Common FAQs</strong> sidebar tab.</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D]">Product FAQs (Optional)</label>
-                    <button
-                      type="button"
-                      onClick={() => setFaqsList([...faqsList, { question: '', answer: '' }])}
-                      className="text-[10px] font-bold uppercase tracking-wider text-[#CA8A04] hover:text-[#1C1917] transition-colors flex items-center gap-1"
-                    >
-                      <Plus size={12} /> Add FAQ
-                    </button>
-                  </div>
-                  {faqsList.map((faq, idx) => (
-                    <div key={idx} className="p-3 bg-[#FBF9F6] border border-[#EFECE6] rounded-xl space-y-2 relative">
-                      <input
-                        type="text"
-                        placeholder="Question (e.g. How often should I use this?)"
-                        value={faq.question}
-                        onChange={(e) => {
-                          const updated = [...faqsList];
-                          updated[idx] = { ...updated[idx], question: e.target.value };
-                          setFaqsList(updated);
-                        }}
-                        className="w-full text-xs py-2 px-3 border border-[#EFECE6] rounded-lg focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                      <textarea
-                        placeholder="Answer..."
-                        rows={2}
-                        value={faq.answer}
-                        onChange={(e) => {
-                          const updated = [...faqsList];
-                          updated[idx] = { ...updated[idx], answer: e.target.value };
-                          setFaqsList(updated);
-                        }}
-                        className="w-full text-xs py-2 px-3 border border-[#EFECE6] rounded-lg focus:border-[#CA8A04] outline-none bg-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setFaqsList(faqsList.filter((_, i) => i !== idx))}
-                        className="text-red-500 text-[10px] font-bold uppercase tracking-wider hover:text-red-700"
-                      >
-                        Remove
-                      </button>
-                    </div>
                   ))}
-                  <input type="hidden" name="faqs" value={JSON.stringify(faqsList.filter(f => f.question.trim() && f.answer.trim()))} />
                 </div>
-              </div>
-
-              <div className="flex justify-end space-x-3 pt-4 border-t border-[#EFECE6]">
-                <button type="button" onClick={() => setEditProductItem(null)} className="px-5 py-2.5 border border-[#EFECE6] rounded-xl text-xs font-semibold hover:bg-[#FBF9F6]">Cancel</button>
-                <button type="submit" disabled={loading} className="bg-[#CA8A04] hover:bg-[#1C1917] text-white px-6 py-2.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-md transition-all">
-                  {loading && <Loader2 size={12} className="animate-spin" />}
-                  <span>Save Changes</span>
-                </button>
-              </div>
-            </form>
+              )}
+            </CollapsibleSection>
           </div>
-        </div>
-      )}
+
+          {/* Keep hidden inputs always mounted so collapsed sections submit their saved values */}
+          <input
+            type="hidden"
+            name="faqs"
+            value={JSON.stringify(faqsList.filter((f) => f.question.trim() && f.answer.trim()))}
+          />
+          <input
+            type="hidden"
+            name="imageAlts"
+            value={JSON.stringify(productMediaUrls.map((_, i) => (imageAltsList[i] || '').trim()))}
+          />
+        </form>
+      </SlideOverDrawer>
     </div>
   );
 }

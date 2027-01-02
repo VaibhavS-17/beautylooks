@@ -25,7 +25,23 @@ export default function RootLayoutClient({
   const isAdmin = pathname?.startsWith('/admin');
 
   if (isAdmin) {
-    return <div className="w-full min-h-screen bg-[#FBF9F6]">{children}</div>;
+    return (
+      <div className="w-full min-h-screen bg-[#FAF9F7]">
+        <Toaster
+          position="top-center"
+          toastOptions={{
+            duration: 3500,
+            style: {
+              borderRadius: '12px',
+              background: '#1C1917',
+              color: '#FAF9F7',
+              fontSize: '13px',
+            },
+          }}
+        />
+        {children}
+      </div>
+    );
   }
 
   return (

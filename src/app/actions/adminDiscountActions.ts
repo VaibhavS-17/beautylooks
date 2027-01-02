@@ -36,7 +36,7 @@ async function assertAdmin() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { ok: false as const, error: 'Unauthorized' };
+  if (!user) return { ok: false as const, error: 'Please sign in again.' };
 
   const { data: profile } = await supabase
     .from('profiles')
@@ -44,7 +44,7 @@ async function assertAdmin() {
     .eq('id', user.id)
     .single();
 
-  if (profile?.role !== 'admin') return { ok: false as const, error: 'Unauthorized' };
+  if (profile?.role !== 'admin') return { ok: false as const, error: 'You need admin access for this action.' };
   return { ok: true as const, supabase };
 }
 
@@ -69,7 +69,7 @@ export async function createDiscountCode(data: DiscountData) {
     if (error.code === '23505') {
       return { error: 'A discount code with this name already exists' };
     }
-    return { error: 'Failed to create discount code. Please try again.' };
+    return { error: "We couldn't create this coupon code. Please try again." };
   }
 
   revalidatePath('/admin');
@@ -104,7 +104,7 @@ export async function updateDiscountCode(id: string, data: DiscountData) {
     if (error.code === '23505') {
       return { error: 'A discount code with this name already exists' };
     }
-    return { error: 'Failed to update discount code. Please try again.' };
+    return { error: "We couldn't update this coupon code. Please try again." };
   }
 
   revalidatePath('/admin');
@@ -121,7 +121,7 @@ export async function deleteDiscountCode(id: string) {
 
   const { error } = await auth.supabase.from('discount_codes').delete().eq('id', idParsed.data);
 
-  if (error) return { error: 'Failed to delete discount code. Please try again.' };
+  if (error) return { error: "We couldn't delete this coupon code. Please try again." };
 
   revalidatePath('/admin');
   revalidatePath('/admin/discounts');

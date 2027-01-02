@@ -2,7 +2,7 @@ import React from 'react';
 import MessagesTab from '../tabs/MessagesTab';
 
 export const metadata = {
-  title: 'Messages | Beauty Looks Admin',
+  title: 'Messages',
 };
 
 export default function AdminMessagesPage() {

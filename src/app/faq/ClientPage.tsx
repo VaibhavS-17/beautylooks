@@ -16,7 +16,7 @@ export default function FaqPage() {
     : FAQ_ITEMS.filter((item) => item.category === selectedCategory);
 
   return (
-    <div className="min-h-screen bg-brand-light py-16 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-primary py-16 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
         <div className="text-center mb-12">
