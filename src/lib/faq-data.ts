@@ -16,13 +16,13 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: 'Orders & Shipping',
     question: 'How long does delivery take within Mumbai?',
     answer:
-      'Standard shipping across Mumbai typically takes 2–4 business days. For select Mumbai pincodes, express same-day or next-day delivery is available at checkout. Orders over ₹499 qualify for complimentary standard shipping.',
+      'Delivery within Mumbai, Navi Mumbai, and Thane typically takes 1–4 days, subject to product availability and other factors. Orders over ₹499 qualify for complimentary standard shipping.',
   },
   {
     category: 'Orders & Shipping',
     question: 'Do you ship outside Mumbai?',
     answer:
-      'Yes! While our flagship logistics center is based in Mumbai, we ship all across India. All-India standard shipping takes 4–6 business days depending on your location.',
+      'Yes! While our flagship logistics center is based in Mumbai, we ship all across India. Pan-India delivery typically takes 6–10 days, depending on availability, courier serviceability, and your location.',
   },
   {
     category: 'Orders & Shipping',

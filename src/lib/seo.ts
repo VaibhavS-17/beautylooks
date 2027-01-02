@@ -376,8 +376,8 @@ export function buildProductJsonLd(product: ProductJsonLdInput) {
           },
           transitTime: {
             '@type': 'QuantitativeValue',
-            minValue: 2,
-            maxValue: 6,
+            minValue: 1,
+            maxValue: 10,
             unitCode: 'DAY',
           },
         },

@@ -106,7 +106,7 @@ export default async function CategoryDetailPage({
         {
           question: `How fast do you deliver ${category.name.toLowerCase()} in Mumbai and India?`,
           answer:
-            'Orders ship from our Mumbai hub (400080). Mumbai delivery typically takes 2–4 business days (with express options on select pincodes), and Pan-India shipping takes 4–6 business days. Shipping is free over ₹499.',
+            'Orders ship from our Mumbai hub (400080). Delivery takes 1–4 days in Mumbai, Navi Mumbai, and Thane (subject to availability and other factors), and 6–10 days Pan-India. Shipping is free over ₹499.',
         },
       ];
 

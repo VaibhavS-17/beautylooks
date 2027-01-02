@@ -150,7 +150,7 @@ export const SKIN_TYPES: SkinTypeInfo[] = [
       {
         question: 'Do you deliver across India from Mumbai?',
         answer:
-          'Yes! Orders ship from our Mumbai hub (400080) with 2–4 day delivery in Mumbai and 4–6 day standard shipping Pan-India. Free shipping applies over ₹499.',
+          'Yes! Orders ship from our Mumbai hub (400080) with 1–4 day delivery in Mumbai, Navi Mumbai, and Thane (subject to availability and other factors) and 6–10 day standard shipping Pan-India. Free shipping applies over ₹499.',
       },
     ],
   },

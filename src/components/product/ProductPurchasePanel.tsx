@@ -46,12 +46,6 @@ export function ProductPurchasePanel({
     );
   }, [supportNumber, product.name, product.salePrice, product.price, product.slug]);
 
-  const deliveryDate = useMemo(() => {
-    const del = new Date();
-    del.setDate(del.getDate() + 3);
-    return del.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  }, []);
-
   const handleWishlistToggle = () => {
     toggleWishlist(product.id);
     setHeartPopKey((k) => k + 1);
@@ -72,10 +66,17 @@ export function ProductPurchasePanel({
   return (
     <>
       {/* Guarantees Box */}
-      <div className="mb-8 p-4 rounded-2xl bg-secondary/60 border border-border space-y-3">
-        <div className="flex items-center gap-2.5 text-xs font-medium text-text-main">
-          <Truck size={16} className="text-accent shrink-0" />
-          <span>Estimated Delivery by <strong className="font-semibold">{deliveryDate}</strong></span>
+      <div className="mb-8 p-4 rounded-2xl bg-secondary/60 border border-border space-y-2.5">
+        <div className="flex items-start gap-2.5 text-xs text-text-main leading-relaxed">
+          <Truck size={16} className="text-accent shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <p className="font-bold text-text-main">
+              Mumbai, Navi Mumbai &amp; Thane: 1–4 days
+            </p>
+            <p className="text-text-muted">
+              <strong className="font-bold text-text-main">Pan-India delivery: 6–10 days</strong> · Subject to availability &amp; other factors
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-2.5 text-xs text-text-muted">
           <ShieldCheck size={16} className="text-accent shrink-0" />

@@ -46,7 +46,7 @@ export async function GET() {
     `- Website: ${SITE_URL}`,
     `- Contact Email: ${STORE_EMAIL}`,
     `- Warehouse Location: Mumbai, Maharashtra ${STORE_PINCODE}, India`,
-    `- Shipping: Free standard shipping on orders above ₹${FREE_SHIPPING_THRESHOLD} (otherwise ₹${FLAT_SHIPPING_FEE}). Mumbai: 2–4 business days (express on select pincodes). Pan-India: 4–6 business days.`,
+    `- Shipping: Free standard shipping on orders above ₹${FREE_SHIPPING_THRESHOLD} (otherwise ₹${FLAT_SHIPPING_FEE}). Mumbai, Navi Mumbai & Thane: 1–4 days (subject to availability and other factors). Pan-India: 6–10 days.`,
     '- Returns: 7-day returns for unopened, unused items in original packaging; free replacement/refund for damaged or wrong deliveries reported within 48 hours.',
     '- Authenticity: 100% genuine stock sourced directly from official distributors.',
     '',

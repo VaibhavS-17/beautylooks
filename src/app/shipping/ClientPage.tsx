@@ -28,7 +28,7 @@ export default function ShippingPage() {
             <Truck className="w-8 h-8 text-accent mx-auto mb-3" />
             <h3 className="text-sm font-bold text-text-main mb-1">Fast Mumbai Delivery</h3>
             <p className="text-xs text-text-muted font-light leading-relaxed">
-              Standard 2–4 business days across Greater Mumbai. Express options available at checkout.
+              Estimated 1–4 days across Mumbai, Navi Mumbai &amp; Thane, subject to availability and other factors.
             </p>
           </div>
           <div className="bg-white border border-border rounded-2xl p-6 text-center">
@@ -61,12 +61,12 @@ export default function ShippingPage() {
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                 <div className="p-4 bg-secondary/50 rounded-xl border border-border/50">
-                  <p className="font-semibold text-text-main text-xs uppercase tracking-wider mb-1">Mumbai & Thane</p>
-                  <p className="text-xs text-text-muted">2–4 Business Days (Express next-day delivery on select pincodes)</p>
+                  <p className="font-semibold text-text-main text-xs uppercase tracking-wider mb-1">Mumbai, Navi Mumbai &amp; Thane</p>
+                  <p className="text-xs font-bold text-text-main">1–4 Days <span className="font-normal text-text-muted">(subject to availability and other factors)</span></p>
                 </div>
                 <div className="p-4 bg-secondary/50 rounded-xl border border-border/50">
-                  <p className="font-semibold text-text-main text-xs uppercase tracking-wider mb-1">Rest of India</p>
-                  <p className="text-xs text-text-muted">4–6 Business Days via trusted national courier partners</p>
+                  <p className="font-semibold text-text-main text-xs uppercase tracking-wider mb-1">Pan-India (Rest of India)</p>
+                  <p className="text-xs font-bold text-text-main">6–10 Days <span className="font-normal text-text-muted">via trusted national courier partners (subject to availability and location)</span></p>
                 </div>
               </div>
             </div>

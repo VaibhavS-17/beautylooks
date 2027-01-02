@@ -281,7 +281,7 @@ export async function checkServiceability(input: {
 
   if (shouldUseDryRun(settings)) {
     const isMumbaiZone = deliveryPostcode.startsWith('400') || deliveryPostcode.startsWith('401');
-    const estDays = isMumbaiZone ? '2-4' : '4-6';
+    const estDays = isMumbaiZone ? '1-4' : '6-10';
     const dryCouriers: CourierOption[] = input.includeAllCouriers
       ? [
           {
@@ -299,8 +299,8 @@ export async function checkServiceability(input: {
             courierName: 'Dry-Run Standard Surface',
             rate: isMumbaiZone ? 39 : 59,
             codCharges: 0,
-            estimatedDeliveryDays: isMumbaiZone ? '3-5' : '5-7',
-            etd: `${isMumbaiZone ? '3-5' : '5-7'} business days`,
+            estimatedDeliveryDays: isMumbaiZone ? '1-4' : '6-10',
+            etd: `${isMumbaiZone ? '1-4' : '6-10'} days`,
             rating: 4.3,
             isSurface: true,
           },

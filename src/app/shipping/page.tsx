@@ -5,7 +5,7 @@ import { buildPageMetadata } from '@/lib/seo';
 export const metadata: Metadata = buildPageMetadata({
   title: 'Shipping & Delivery Policy',
   description:
-    'Fast shipping across Mumbai (2–4 days, express on select pincodes) and Pan-India delivery (4–6 days). Free standard shipping on orders over ₹499.',
+    'Estimated delivery in 1–4 days across Mumbai, Navi Mumbai & Thane (subject to availability) and 6–10 days Pan-India. Free standard shipping on orders over ₹499.',
   path: '/shipping',
 });
 

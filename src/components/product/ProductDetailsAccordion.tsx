@@ -18,7 +18,7 @@ export function ProductDetailsAccordion({ product, commonFaqs }: ProductDetailsA
     },
     {
       question: 'What are your delivery timelines across Mumbai and India?',
-      answer: 'Orders are dispatched within 24 hours directly from our Mumbai hub. Standard delivery takes 2-4 business days across India, with expedited same-day/next-day options available for Mumbai, Thane, and Navi Mumbai.',
+      answer: 'Orders ship directly from our Mumbai hub. Delivery takes 1–4 days within Mumbai, Navi Mumbai, and Thane (subject to availability and other factors). Pan-India delivery takes approximately 6–10 days.',
     },
     {
       question: 'Can I get product guidance or recommendations?',
