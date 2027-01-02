@@ -2,7 +2,9 @@ import { createClient } from '@/lib/supabase/server';
 import { ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import ProfileManager from './ProfileManager';
+import EmailPreferencesManager from './EmailPreferencesManager';
 import SecurityManager from './SecurityManager';
+import { getEmailPreferencesByEmail } from '@/lib/emailPreferences';
 
 export default async function ProfilePage() {
   const supabase = await createClient();
@@ -16,6 +18,10 @@ export default async function ProfilePage() {
     .eq('id', user.id)
     .single();
 
+  const emailPreferences = user.email
+    ? await getEmailPreferencesByEmail(user.email)
+    : { promotional_opt_in: true, restock_opt_in: true };
+
   const userProfile = {
     fullName: profile?.full_name || user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
     email: user.email || '',
@@ -27,6 +33,10 @@ export default async function ProfilePage() {
   return (
     <div className="space-y-6 animate-in slide-in-from-bottom-2 duration-500">
       <ProfileManager userProfile={userProfile} />
+      <EmailPreferencesManager
+        initialPromotionalOptIn={emailPreferences.promotional_opt_in}
+        initialRestockOptIn={emailPreferences.restock_opt_in}
+      />
       <SecurityManager />
 
       {userProfile.role === 'admin' && (

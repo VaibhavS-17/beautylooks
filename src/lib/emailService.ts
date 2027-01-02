@@ -2,6 +2,7 @@ import 'server-only';
 
 import { Resend } from 'resend';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { buildUnsubscribeUrls, getOptedOutEmails } from '@/lib/emailPreferences';
 
 // ─────────────────────────────────────────────────────────────
 // Resend Client (lazy init so missing key never crashes import/build)
@@ -89,6 +90,7 @@ async function sendSingleEmailWithRetry(payload: {
   subject: string;
   html: string;
   replyTo?: string;
+  headers?: Record<string, string>;
 }): Promise<EmailSendResult> {
   const resend = getResendClient();
   if (!resend) {
@@ -106,6 +108,7 @@ async function sendSingleEmailWithRetry(payload: {
         subject: sanitizeSubjectText(payload.subject),
         html: payload.html,
         ...(payload.replyTo ? { replyTo: payload.replyTo } : {}),
+        ...(payload.headers ? { headers: payload.headers } : {}),
       });
 
       if (!error) {
@@ -144,11 +147,13 @@ function renderEmailShell(params: {
   ctaUrl?: string;
   noteHtml?: string;
   footerNote?: string;
+  unsubscribeUrl?: string | null;
 }): string {
   const safeTitle = escapeHtml(params.title);
   const safeBanner = escapeHtml(params.bannerText);
   const bannerBg = params.bannerBg || 'linear-gradient(135deg,#ca8a04 0%,#eab308 100%)';
   const safeCtaUrl = sanitizeHttpUrl(params.ctaUrl);
+  const safeUnsubscribeUrl = sanitizeHttpUrl(params.unsubscribeUrl);
 
   return `
 <!DOCTYPE html>
@@ -226,6 +231,11 @@ function renderEmailShell(params: {
             <td style="background-color:#fafaf8; padding:20px 32px; text-align:center; border-top:1px solid #eee;">
               <p style="margin:0; font-size:11px; color:#aaa; line-height:1.6;">
                 ${params.footerNote || 'Thank you for shopping with Beauty Looks Mumbai.'}<br />
+                ${
+                  safeUnsubscribeUrl
+                    ? `<a href="${escapeHtml(safeUnsubscribeUrl)}" style="color:#888; text-decoration:underline;">Unsubscribe or manage email preferences</a><br />`
+                    : ''
+                }
                 &copy; ${new Date().getFullYear()} Beauty Looks Mumbai. All rights reserved.
               </p>
             </td>
@@ -733,20 +743,60 @@ export async function processRestockNotifications(
       return;
     }
 
-    console.log(`[EmailService] Sending ${subscribers.length} restock notifications for "${product.name}"`);
+    // 1.5. Respect global restock opt-outs from email_preferences
+    const optedOut = await getOptedOutEmails(
+      subscribers.map((s) => s.email),
+      'restock'
+    );
+
+    const suppressedIds: string[] = [];
+    const activeSubscribers = subscribers.filter((sub) => {
+      const normalized = sub.email.trim().toLowerCase();
+      if (optedOut.has(normalized)) {
+        suppressedIds.push(sub.id);
+        return false;
+      }
+      return true;
+    });
+
+    if (suppressedIds.length > 0) {
+      await supabase
+        .from('restock_notifications')
+        .update({ status: 'unsubscribed' })
+        .in('id', suppressedIds);
+      console.log(`[EmailService] Skipped ${suppressedIds.length} unsubscribed restock subscriber(s)`);
+    }
+
+    if (activeSubscribers.length === 0) {
+      console.log('[EmailService] All pending subscribers opted out for product:', productId);
+      return;
+    }
+
+    console.log(`[EmailService] Sending ${activeSubscribers.length} restock notifications for "${product.name}"`);
 
     const safeSubjectName = sanitizeSubjectText(product.name);
 
     // 2. Process in batches to stay within Resend limits
-    for (let i = 0; i < subscribers.length; i += BATCH_SIZE) {
-      const batch = subscribers.slice(i, i + BATCH_SIZE);
+    for (let i = 0; i < activeSubscribers.length; i += BATCH_SIZE) {
+      const batch = activeSubscribers.slice(i, i + BATCH_SIZE);
 
-      const emailPayloads = batch.map((sub) => ({
-        from,
-        to: [sub.email],
-        subject: `🎉 ${safeSubjectName} is Back In Stock!`,
-        html: generateRestockEmailTemplate(product),
-      }));
+      const emailPayloads = batch.map((sub) => {
+        const unsub = buildUnsubscribeUrls(sub.email, 'restock');
+        const headers: Record<string, string> | undefined = unsub.oneClickApiUrl
+          ? {
+              'List-Unsubscribe': `<${unsub.oneClickApiUrl}>`,
+              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            }
+          : undefined;
+
+        return {
+          from,
+          to: [sub.email],
+          subject: `🎉 ${safeSubjectName} is Back In Stock!`,
+          html: generateRestockEmailTemplate(product, unsub.pageUrl),
+          ...(headers ? { headers } : {}),
+        };
+      });
 
       // 3. Send with retry logic
       let success = false;
@@ -792,9 +842,64 @@ export async function processRestockNotifications(
 }
 
 // ─────────────────────────────────────────────────────────────
+// Promotional / Newsletter Email Helper (with Unsubscribe Header)
+// ─────────────────────────────────────────────────────────────
+export async function sendPromotionalEmail(params: {
+  to: string;
+  subject: string;
+  bannerText: string;
+  bodyHtml: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  noteHtml?: string;
+  footerNote?: string;
+}): Promise<EmailSendResult> {
+  try {
+    const normalized = params.to.trim().toLowerCase();
+    const optedOut = await getOptedOutEmails([normalized], 'promotional');
+    if (optedOut.has(normalized)) {
+      return { success: true, skipped: true, error: 'Recipient opted out of promotional emails' };
+    }
+
+    const unsub = buildUnsubscribeUrls(normalized, 'promotional');
+    const headers: Record<string, string> | undefined = unsub.oneClickApiUrl
+      ? {
+          'List-Unsubscribe': `<${unsub.oneClickApiUrl}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        }
+      : undefined;
+
+    const html = renderEmailShell({
+      title: params.subject,
+      bannerText: params.bannerText,
+      bodyHtml: params.bodyHtml,
+      ctaLabel: params.ctaLabel,
+      ctaUrl: params.ctaUrl,
+      noteHtml: params.noteHtml,
+      footerNote: params.footerNote || 'You received this email because you subscribed to Beauty Looks Mumbai updates.',
+      unsubscribeUrl: unsub.pageUrl,
+    });
+
+    return await sendSingleEmailWithRetry({
+      to: [normalized],
+      subject: params.subject,
+      html,
+      headers,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[EmailService] Unexpected error in sendPromotionalEmail:', message);
+    return { success: false, error: message };
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
 // Restock HTML Email Template
 // ─────────────────────────────────────────────────────────────
-function generateRestockEmailTemplate(product: RestockProduct): string {
+function generateRestockEmailTemplate(
+  product: RestockProduct,
+  unsubscribeUrl?: string | null
+): string {
   const safeName = escapeHtml(product.name);
   const safeSlug = encodeURIComponent(product.slug);
   const productUrl = `${APP_URL}/products/${safeSlug}`;
@@ -827,5 +932,6 @@ function generateRestockEmailTemplate(product: RestockProduct): string {
     ctaUrl: productUrl,
     noteHtml: '<em>Hurry — limited stock available. This item sold out quickly last time.</em>',
     footerNote: 'You received this email because you signed up for a restock notification.',
+    unsubscribeUrl,
   });
 }

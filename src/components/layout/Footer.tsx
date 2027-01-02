@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
+import NewsletterForm from './NewsletterForm';
 
 export default function Footer({ categories = [] }: { categories?: { id: string, name: string, slug: string }[] }) {
   return (
@@ -58,22 +59,7 @@ export default function Footer({ categories = [] }: { categories?: { id: string,
           <div>
             <h4 className="font-semibold text-primary uppercase tracking-widest text-xs mb-6">Newsletter</h4>
             <p className="text-primary/70 text-sm mb-4">Subscribe to receive updates, access to exclusive deals, and more.</p>
-            <form className="flex space-x-2">
-              <input 
-                type="email" 
-                placeholder="Enter your email" 
-                className="flex-1 bg-brand-dark border border-primary/20 px-4 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent text-primary placeholder:text-primary/50"
-                required
-                suppressHydrationWarning
-              />
-              <button 
-                type="submit" 
-                className="bg-accent text-brand-dark px-4 py-2 text-xs font-semibold uppercase tracking-widest hover:bg-accent-light transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-dark"
-                suppressHydrationWarning
-              >
-                Join
-              </button>
-            </form>
+            <NewsletterForm />
           </div>
         </div>
 

@@ -5,6 +5,7 @@ import { getClientIp, rateLimit } from '@/lib/rate-limit';
 import { z } from 'zod';
 
 import { normalizeIndianPhone } from '@/lib/whatsapp/phone';
+import { updateEmailPreferencesByEmail } from '@/lib/emailPreferences';
 
 const restockSchema = z.object({
   productId: z.string().uuid('Invalid product ID'),
@@ -50,6 +51,9 @@ export async function subscribeRestockNotification({
     if (!ipRl.success || !emailRl.success) {
       return { success: false, error: 'Too many requests. Please try again later.' };
     }
+
+    // If the user explicitly re-subscribes to a restock alert, ensure global restock_opt_in is enabled
+    await updateEmailPreferencesByEmail(normalizedEmail, { restockOptIn: true });
 
     // Check for existing active (pending) subscription
     const { data: existing } = await supabase
