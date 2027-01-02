@@ -6,6 +6,7 @@ import { createPublicClient } from '@/lib/supabase/public';
 import { getPublicWhatsAppSupportNumber } from '@/lib/whatsapp/config';
 import { JsonLd } from '@/components/shared/JsonLd';
 import { GoogleAnalytics } from '@/components/shared/GoogleAnalytics';
+import { Analytics } from '@vercel/analytics/next';
 import {
   SITE_URL,
   SITE_NAME,
@@ -173,6 +174,7 @@ export default async function RootLayout({
         />
         <JsonLd data={buildWebSiteJsonLd()} />
         <RootLayoutClient categories={categories || []} whatsappSupportNumber={whatsappSupportNumber}>{children}</RootLayoutClient>
+        <Analytics />
       </body>
     </html>
   );
