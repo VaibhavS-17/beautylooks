@@ -165,6 +165,8 @@ sequenceDiagram
 
 ## 6. WhatsApp Notifications, Recovery & Delivery Tracking Flow
 
+> **Status:** Automated outbound WhatsApp sends are currently **paused** in favor of Resend order lifecycle emails; click-to-chat support remains active. Keep this reference for when WhatsApp automation is re-enabled.
+
 Automated WhatsApp updates run through the Meta Cloud API with strict idempotency, dry-run fallback when credentials are unset, and delivery status updates via Meta's webhook.
 
 ```mermaid
@@ -191,3 +193,28 @@ flowchart LR
 - **Click-to-chat:** Floating storefront button, product detail inquiry button, checkout success, order details, and about page all share the single configurable `whatsapp_support_number`.
 
 **Key files:** `src/lib/whatsapp/service.ts`, `src/lib/whatsapp/templates.ts`, `src/lib/whatsapp/config.ts`, `src/lib/whatsapp/phone.ts`, `src/app/api/webhooks/whatsapp/route.ts`, `src/app/api/cron/abandoned-carts/route.ts`, `src/app/admin/whatsapp/WhatsAppClient.tsx`
+
+---
+
+## 7. Fulfilment, Shiprocket PDFs & Local Mumbai GST Invoicing Flow
+
+Orders matching `shipping_settings.self_fulfil_pincodes` route to **Local Mumbai Self-Delivery** (`provider = 'self'`); all other orders route through **Shiprocket** (`provider = 'shiprocket'`).
+
+```mermaid
+flowchart LR
+  Admin["/admin/orders (single or bulk)"] --> Mode{"Pincode in Local Allowlist?"}
+  Mode -->|"Yes (Local Mumbai)"| Self["provider = 'self'"]
+  Self --> S1["GST Tax Invoice (A4, BL/YY-YY/0001)"]
+  Self --> S2["4-up A4 Delivery Labels"]
+  Self --> S3["A4 Rider Dispatch Sheet"]
+  Mode -->|"No (Shiprocket)"| SR["Create Shipment (with HSN & GST %)"]
+  SR --> AWB["Compare Couriers & Assign AWB"]
+  AWB --> Pick["Schedule Pickup"]
+  Pick --> Docs["Generate / Open Label, Invoice & Manifest PDFs"]
+  Docs --> Track["Webhook + API Tracking Sync -> public.orders + Resend Email"]
+```
+
+- **Sequential GST numbering:** `assign_invoice_number(p_order_id)` assigns `BL/YY-YY/0001` atomically on first print or customer invoice view (idempotent — re-prints reuse the same number).
+- **GST calculation:** Prices are GST-inclusive; `src/lib/invoice/gst.ts` back-calculates taxable value (after proportional order discounts), splits **CGST + SGST** for Maharashtra (`27`) or **IGST** inter-state, applies SAC `996812` to shipping fees, and uses Trade Name `BEAUTY LOOKS` only (no legal name or bank/IFSC details).
+
+**Key files:** `src/lib/shipping/*`, `src/lib/invoice/*`, `src/app/actions/shippingActions.ts`, `src/components/admin/OrderShiprocketPanel.tsx`, `src/components/admin/LocalPrintDocuments.tsx`, `src/components/shared/InvoicePrintView.tsx`

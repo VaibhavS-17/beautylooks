@@ -1,6 +1,6 @@
 # Delivery Cases — Beauty Looks Mumbai
 
-End-to-end QA scenarios covering shipping rules, order fulfillment lifecycle, courier/tracking updates, customer tracking & invoices, WhatsApp order notifications (dry-run and live), Meta delivery-status webhooks, and post-delivery returns/refunds.
+End-to-end QA scenarios covering shipping rules, order fulfillment lifecycle, courier/tracking updates, Shiprocket PDFs, Local Mumbai A4 delivery documents, customer tracking & GST invoices, order lifecycle notifications (Resend email active; WhatsApp automation currently paused), Meta delivery-status webhooks, and post-delivery returns/refunds.
 
 - For broader e-commerce, auth, payment, coupon, admin, and security test cases, see **[test-cases.md](./test-cases.md)**.
 - Steps work for **manual QA / store owners** with optional **Dev / DB Verification** checks.

@@ -1,6 +1,6 @@
 # WhatsApp Integration — Spec & Implementation Summary
 
-> **Status:** Implemented (dry-run safe until Meta credentials are configured)  
+> **Status:** Implemented (dry-run safe). Automated outbound sends are currently **temporarily disabled** in favor of Resend order lifecycle emails; click-to-chat support remains active.  
 > **Provider:** Meta WhatsApp Cloud API (direct integration)  
 > **Language:** English (`en` / `en_US`) templates with configurable template names  
 > **Default Support Number Fallback:** `918879655807` (placeholder `919876543210` replaced across checkout, order details, and about page)

@@ -15,11 +15,11 @@
 
 For how the project is structured and works under the hood:
 
-- **[docs/README.md](./docs/README.md)** — Documentation overview (note: `docs/superpowers/` holds historical specs/plans)
+- **[docs/README.md](./docs/README.md)** — Documentation overview
 - **[docs/architecture.md](./docs/architecture.md)** — System diagram, layers, route groups, Supabase clients, and state/security basics
-- **[docs/flows.md](./docs/flows.md)** — Diagrams for checkout/Razorpay, auth, cart & wishlist sync, admin management, and restock alerts
-- **[docs/database.md](./docs/database.md)** — Simplified ER diagram, table list, RPC functions, RLS summary, and migration notes
-- **[docs/shiprocket-integration.md](./docs/shiprocket-integration.md)** — Shiprocket API integration spec, implemented module map, env vars, and go-live checklist
+- **[docs/flows.md](./docs/flows.md)** — Diagrams for checkout/Razorpay, auth, cart & wishlist sync, admin management, restock alerts, and fulfilment/GST invoicing
+- **[docs/database.md](./docs/database.md)** — Simplified ER diagram, table list, RPC functions, RLS summary, and migration notes (`001`–`027`)
+- **[docs/shiprocket-integration.md](./docs/shiprocket-integration.md)** — Shiprocket API integration, Invoice/Manifest PDFs, Local Mumbai GST invoicing, env vars, and go-live checklist
 
 ---
 
@@ -55,20 +55,22 @@ For how the project is structured and works under the hood:
 
 ```text
 beautylooks/
-├── docs/                  # Developer documentation (plus historical specs in superpowers/)
+├── docs/                  # Project documentation
 ├── public/                # Static brand and product images
 ├── scripts/               # Seed & image optimization scripts
 ├── src/
 │   ├── app/
-│   │   ├── actions/       # Server Actions (orders, auth, cart, wishlist, admin, etc.)
-│   │   ├── api/           # API routes (Razorpay webhook)
-│   │   ├── auth/          # Auth callback route
+│   │   ├── actions/       # Server Actions (orders, shipping, auth, cart, wishlist, admin, etc.)
+│   │   ├── api/           # API routes (shipping, webhooks, cron, unsubscribe)
+│   │   ├── auth/          # Auth callback & confirmation routes
 │   │   ├── admin/         # Role-gated admin console
 │   │   ├── account/       # Protected customer portal
 │   │   └── ...            # Storefront, checkout, blog, auth & info pages
 │   ├── components/        # Domain components (layout, product, account, admin, shared)
 │   ├── lib/
 │   │   ├── supabase/      # 4 helpers: client, server, public, admin
+│   │   ├── shipping/      # Shiprocket client, token cache & hybrid routing
+│   │   ├── invoice/       # GST Rule 46 math, phone/ID formatting & FY numbering RPC
 │   │   ├── store.ts       # Zustand stores
 │   │   ├── emailService.ts
 │   │   ├── rate-limit.ts

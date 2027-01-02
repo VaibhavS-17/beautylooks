@@ -7,7 +7,9 @@
 **Database:** Supabase (PostgreSQL)  
 **Deployment:** Local Development + Vercel  
 **API Provider:** Shiprocket  
-**Document Version:** 1.0
+**Document Version:** 2.0 *(Implemented in Next.js 16 App Router — see [Implementation Status](#implementation-status-implemented--dry-run-safe) & [Documents & Local GST Printing](#extension-documents-label-invoice-manifest--local-mumbai-gst-printing-implemented) below.)*
+
+> **Note:** Sections 1–14 preserve the original Shiprocket specification (written with generic Express path examples). The live codebase uses Next.js 16 Server Actions & Route Handlers (`src/lib/shipping/*`, `src/app/api/shipping/*`, `src/lib/invoice/*`).
 
 ---
 
@@ -611,12 +613,12 @@ The first milestone is to successfully authenticate with Shiprocket and create o
 - **Checkout pricing:** Flat pricing retained (`free ≥ ₹499`, `₹49 below ₹499`); Shiprocket used at checkout for live pincode serviceability + estimated delivery date.
 - **Payments:** Checkout remains prepaid-only (Razorpay) for now; Shiprocket service supports `isCod` / `codAmount` cleanly for future COD rollout.
 - **Fulfilment trigger:** Admin-triggered in `/admin/orders` (Create Shipment with editable parcel dimensions → optional Compare Couriers / Assign AWB → Schedule Pickup → Generate Label → Sync Tracking → Cancel).
-- **Order & WhatsApp sync:** Shipment updates mirror `courier_name`, `tracking_number`, `tracking_url`, `shipped_at`, and `delivered_at` onto `public.orders`, advance `orders.status` (`shipped` / `delivered`), and trigger existing WhatsApp notifications.
+- **Order & email sync:** Shipment updates mirror `courier_name`, `tracking_number`, `tracking_url`, `shipped_at`, and `delivered_at` onto `public.orders`, advance `orders.status` (`shipped` / `delivered`), and trigger Resend shipped/delivered emails. *(WhatsApp automation is temporarily disabled.)*
 - **Dry-run & token caching:** Safely runs in dry-run/preview mode until `SHIPROCKET_EMAIL` and `SHIPROCKET_PASSWORD` are set. 10-day bearer token is cached in memory and persisted in service-role-only `public.shipping_provider_tokens`.
 - **Hybrid Mumbai Self-Delivery Routing:** Orders matching an exact pincode allowlist (`shipping_settings.self_fulfil_pincodes`, editable in `/admin/orders`) skip Shiprocket at checkout (showing `shipping_settings.self_fulfil_eta`, default `1-2 business days`) and default to the **Local Self-Delivery** panel in Admin (`provider = 'self'` inside `shipments` + `shipment_events` + WhatsApp sync). Admin can also click **Ship via Shiprocket instead** on any allowlisted order. Migration: `supabase/migrations/024_self_fulfil_pincodes.sql`.
 
 ### Files Added / Updated
-- Database migration: `supabase/migrations/023_shiprocket_integration.sql`
+- Database migrations: `supabase/migrations/023_shiprocket_integration.sql`, `024_self_fulfil_pincodes.sql`, `027_gst_invoicing_and_shiprocket_docs.sql` *(027 applied live)*
 - Core library:
   - `src/lib/shipping/types.ts`
   - `src/lib/shipping/config.ts`
@@ -625,6 +627,7 @@ The first milestone is to successfully authenticate with Shiprocket and create o
   - `src/lib/shipping/shiprocketClient.ts`
   - `src/lib/shipping/service.ts`
   - `src/lib/shipping/auth.ts`
+  - `src/lib/invoice/gst.ts` & `src/lib/invoice/server.ts`
 - API routes:
   - `src/app/api/shipping/serviceability/route.ts` (`POST`, public, rate-limited)
   - `src/app/api/shipping/rates/route.ts` (`POST`, admin-only)
@@ -639,7 +642,7 @@ The first milestone is to successfully authenticate with Shiprocket and create o
 - UI:
   - `src/app/checkout/page.tsx` (inline pincode serviceability & ETA)
   - `src/components/account/OrderTrackingTimeline.tsx` + `src/app/account/orders/[orderId]/page.tsx`
-  - `src/components/admin/OrderShiprocketPanel.tsx` + `src/app/admin/tabs/OrdersTab.tsx`
+  - `src/components/admin/OrderShiprocketPanel.tsx` + `src/components/admin/LocalPrintDocuments.tsx` + `src/components/shared/InvoicePrintView.tsx` + `src/app/admin/tabs/OrdersTab.tsx`
 
 ### Environment Variables to Configure (`.env.local` & Vercel)
 
