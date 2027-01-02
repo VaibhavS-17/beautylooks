@@ -680,3 +680,35 @@ Follow these steps in order to switch from dry-run/preview mode to live Shiprock
   7. Confirm `public.orders` reflects courier/AWB/tracking URL/status and triggers the existing WhatsApp shipped/delivered notification.
 
 > **Note:** Until `SHIPROCKET_EMAIL` and `SHIPROCKET_PASSWORD` are configured (or while `shipping_settings.dry_run_mode = true`), the integration stays safely in preview/dry-run mode without making live Shiprocket API calls.
+
+---
+
+## Extension: Documents (Label, Invoice, Manifest) & Local Mumbai GST Printing (Implemented)
+
+> Applied migration: `supabase/migrations/027_gst_invoicing_and_shiprocket_docs.sql`.
+
+### Shiprocket API Document Endpoints
+- **Shipping Label** *(implemented)*: `POST /courier/generate/label` (`{ shipment_id: number[] }`) → persisted in `shipments.label_url`.
+- **Tax Invoice** *(implemented)*: `POST /orders/print/invoice` (`{ ids: string[] }` using `shiprocket_order_id`) → persisted in `shipments.invoice_url`.
+- **Manifest Generate** *(implemented)*: `POST /manifests/generate` (`{ shipment_id: number[] }`, auto-retries `{ ids: number[] }` on HTTP `422`, requires AWB + scheduled pickup) → persisted in `shipments.manifest_url`.
+- **Manifest Print Fallback** *(implemented)*: `POST /manifests/print` (`{ order_ids: number[] }` using `shiprocket_order_id`) when a manifest was already generated on Shiprocket.
+- **Bulk PDFs** *(implemented)*: Batched ID arrays from `/admin/orders` bulk toolbar return a single combined PDF URL per document type.
+- **HSN & GST Sync** *(implemented)*: Passes per-item `hsn` and `tax` (GST %) in `POST /orders/create/adhoc` (defaulting to `3304` / `18%` from `site_settings`, with optional per-product overrides on `products`).
+
+### Local Mumbai Self-Delivery Documents (A4, Implemented)
+For allowlisted Mumbai orders (`provider = 'self'`), Shiprocket is skipped completely. Admin and customer print flows cover:
+1. **GST Tax Invoice** (`InvoicePrintView.tsx`, shared across `/account/orders/[orderId]` and `/admin/orders`) — sequential FY invoice numbers (`BL/26-27/0001`), GST-inclusive CGST + SGST (intra-state Maharashtra `27`) or IGST (inter-state), HSN summary, amount in words, and bank details.
+2. **Delivery Label / Slip** (`LocalDeliveryLabelsPrintView`, A4 single or 4-up grid) — sender return details, Order ID & Invoice No., `PREPAID` badge, recipient address/phone, item count, optional rider note.
+3. **Rider Dispatch Sheet** (`LocalDispatchSheetPrintView`, A4 checklist) — handover list for bulk-selected local orders with address, phone, item count, rider note, and delivery sign-off checkbox.
+
+### Seller & GST Details (Trade Name Only — No Bank Details)
+> Per CGST Rule 46, bank account details / IFSC are **not** mandatory on prepaid B2C e-commerce invoices and are intentionally omitted. Do **not** store or display a personal/legal name either — use **Trade Name only**.
+
+| Field | Value |
+| --- | --- |
+| Trade Name | `BEAUTY LOOKS` |
+| GSTIN | `27AFXPT1740C1Z6` |
+| Address | `Room No. 4, Girjabai Chawl, Nahur Village Road, Mulund (W), Mumbai, Maharashtra 400080` |
+| State / Code | `Maharashtra` / `27` |
+| Default HSN / GST | `3304` / `18%` (per-product override optional) |
+| Reverse Charge | `No` |

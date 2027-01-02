@@ -12,6 +12,7 @@ import { OrderItem } from '@/lib/types';
 import { getPublicWhatsAppSupportNumber } from '@/lib/whatsapp/config';
 import { buildWaMeUrl } from '@/lib/whatsapp/phone';
 import { OrderTrackingTimeline } from '@/components/account/OrderTrackingTimeline';
+import { getOrAssignInvoiceNumber, getSellerGstSettings } from '@/lib/invoice/server';
 import type { ShipmentEventRecord, ShipmentRecord } from '@/lib/shipping/types';
 
 const ORDER_STEPS = ['Order Placed', 'Confirmed', 'Shipped', 'Delivered'] as const;
@@ -102,6 +103,9 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ o
     created_at,
     total_amount,
     status,
+    invoice_number,
+    invoice_date,
+    razorpay_payment_id,
     courier_name,
     tracking_number,
     tracking_url,
@@ -114,13 +118,27 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ o
       products(
         id,
         name,
-        images
+        images,
+        hsn_code,
+        gst_rate
       )
     )
   `).eq('id', resolvedParams.orderId).eq('user_id', user.id).single();
 
   if (error || !order) {
     notFound();
+  }
+
+  const sellerGstSettings = await getSellerGstSettings();
+  const isInvoiceEligible = ['confirmed', 'shipped', 'out_for_delivery', 'delivered'].includes(
+    String(order.status || '').toLowerCase()
+  );
+  if (isInvoiceEligible && !order.invoice_number) {
+    const assigned = await getOrAssignInvoiceNumber(order.id);
+    if (assigned) {
+      order.invoice_number = assigned.invoice_number;
+      order.invoice_date = assigned.invoice_date;
+    }
   }
 
   const supportWhatsAppNumber = await getPublicWhatsAppSupportNumber();
@@ -332,7 +350,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ o
         </div>
       </div>
 
-      <InvoicePrintView order={order} />
+      <InvoicePrintView order={order} sellerSettings={sellerGstSettings} />
     </div>
   );
 }

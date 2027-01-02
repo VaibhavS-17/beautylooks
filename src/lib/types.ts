@@ -27,6 +27,8 @@ export interface Product {
   howToUse?: string;
   sku?: string | null;
   gtin?: string | null;
+  hsnCode?: string | null;
+  gstRate?: number | null;
   imageAlts?: string[];
   metaTitle?: string | null;
   metaDescription?: string | null;

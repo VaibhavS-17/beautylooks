@@ -116,6 +116,19 @@ const productSchema = z.object({
   metaDescription: z.string().max(320).nullable().optional(),
   sku: z.string().max(80).nullable().optional(),
   gtin: gtinSchema,
+  hsnCode: z
+    .string()
+    .trim()
+    .max(8, 'HSN code must be 8 characters or fewer')
+    .regex(/^[0-9A-Za-z]*$/, 'HSN code must be alphanumeric')
+    .nullable()
+    .optional(),
+  gstRate: z
+    .preprocess(
+      (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
+      z.number().finite().min(0, 'GST rate must be between 0 and 28').max(28, 'GST rate must be between 0 and 28').nullable()
+    )
+    .optional(),
   imageAltsInput: z.string().nullable().optional(),
   ingredients: z.string().nullable().optional(),
   howToUse: z.string().nullable().optional(),
@@ -146,6 +159,8 @@ export async function createProduct(formData: FormData) {
     metaDescription: optionalTrimmed(formData.get('metaDescription')),
     sku: optionalTrimmed(formData.get('sku')),
     gtin: optionalTrimmed(formData.get('gtin')),
+    hsnCode: optionalTrimmed(formData.get('hsnCode')),
+    gstRate: optionalTrimmed(formData.get('gstRate')),
     imageAltsInput: formData.get('imageAlts') as string | null,
     ingredients: optionalTrimmed(formData.get('ingredients')),
     howToUse: optionalTrimmed(formData.get('howToUse')),
@@ -197,6 +212,8 @@ export async function createProduct(formData: FormData) {
       meta_description: data.metaDescription ?? null,
       sku: data.sku ?? null,
       gtin: data.gtin ?? null,
+      hsn_code: data.hsnCode ? data.hsnCode.toUpperCase() : null,
+      gst_rate: data.gstRate ?? null,
       image_alts: imageAlts,
       ingredients: data.ingredients ?? null,
       how_to_use: data.howToUse ?? null,
@@ -253,6 +270,8 @@ export async function updateProduct(formData: FormData) {
     metaDescription: optionalTrimmed(formData.get('metaDescription')),
     sku: optionalTrimmed(formData.get('sku')),
     gtin: optionalTrimmed(formData.get('gtin')),
+    hsnCode: optionalTrimmed(formData.get('hsnCode')),
+    gstRate: optionalTrimmed(formData.get('gstRate')),
     imageAltsInput: formData.get('imageAlts') as string | null,
     ingredients: optionalTrimmed(formData.get('ingredients')),
     howToUse: optionalTrimmed(formData.get('howToUse')),
@@ -292,6 +311,8 @@ export async function updateProduct(formData: FormData) {
       meta_description: data.metaDescription ?? null,
       sku: data.sku ?? null,
       gtin: data.gtin ?? null,
+      hsn_code: data.hsnCode ? data.hsnCode.toUpperCase() : null,
+      gst_rate: data.gstRate ?? null,
       ingredients: data.ingredients ?? null,
       how_to_use: data.howToUse ?? null,
       benefits: data.benefits ?? null,
@@ -862,6 +883,37 @@ const siteSettingsSchema = z.object({
   socialYoutube: safeHttpUrl.nullable().optional(),
   businessAddress: z.string().nullable().optional(),
   businessPhone: z.string().nullable().optional(),
+  tradeName: z.string().trim().max(120, 'Trade Name is too long').nullable().optional(),
+  gstin: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine(
+      (v) => v === '' || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(v),
+      'GSTIN must be a valid 15-character uppercase code (e.g. 27AFXPT1740C1Z6)'
+    )
+    .nullable()
+    .optional(),
+  sellerState: z.string().trim().max(80).nullable().optional(),
+  sellerStateCode: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^[0-9]{2}$/.test(v), 'State code must be 2 digits (e.g. 27)')
+    .nullable()
+    .optional(),
+  defaultHsnCode: z
+    .string()
+    .trim()
+    .max(8, 'Default HSN must be 8 characters or fewer')
+    .regex(/^[0-9A-Za-z]*$/, 'Default HSN must be alphanumeric')
+    .nullable()
+    .optional(),
+  defaultGstRate: z
+    .preprocess(
+      (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
+      z.number().finite().min(0, 'Default GST rate must be between 0 and 28').max(28, 'Default GST rate must be between 0 and 28').nullable()
+    )
+    .optional(),
 });
 
 export async function updateSiteSettings(formData: FormData) {
@@ -884,6 +936,12 @@ export async function updateSiteSettings(formData: FormData) {
     socialYoutube: optionalTrimmed(formData.get('socialYoutube')),
     businessAddress: optionalTrimmed(formData.get('businessAddress')),
     businessPhone: optionalTrimmed(formData.get('businessPhone')),
+    tradeName: optionalTrimmed(formData.get('tradeName')),
+    gstin: optionalTrimmed(formData.get('gstin')),
+    sellerState: optionalTrimmed(formData.get('sellerState')),
+    sellerStateCode: optionalTrimmed(formData.get('sellerStateCode')),
+    defaultHsnCode: optionalTrimmed(formData.get('defaultHsnCode')),
+    defaultGstRate: optionalTrimmed(formData.get('defaultGstRate')),
   };
   const parsed = siteSettingsSchema.safeParse(raw);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
@@ -916,6 +974,14 @@ export async function updateSiteSettings(formData: FormData) {
     if (formData.has('socialYoutube')) updatePayload.social_youtube = data.socialYoutube ?? null;
     if (formData.has('businessAddress')) updatePayload.business_address = data.businessAddress ?? null;
     if (formData.has('businessPhone')) updatePayload.business_phone = data.businessPhone ?? null;
+    if (formData.has('tradeName')) updatePayload.trade_name = data.tradeName || null;
+    if (formData.has('gstin')) updatePayload.gstin = data.gstin ? data.gstin.toUpperCase() : null;
+    if (formData.has('sellerState') && data.sellerState) updatePayload.seller_state = data.sellerState;
+    if (formData.has('sellerStateCode') && data.sellerStateCode) updatePayload.seller_state_code = data.sellerStateCode;
+    if (formData.has('defaultHsnCode') && data.defaultHsnCode) updatePayload.default_hsn_code = data.defaultHsnCode.toUpperCase();
+    if (formData.has('defaultGstRate') && data.defaultGstRate !== null && data.defaultGstRate !== undefined) {
+      updatePayload.default_gst_rate = data.defaultGstRate;
+    }
 
     if (commonFaqsParsed !== undefined) {
       updatePayload.common_faqs = commonFaqsParsed;
@@ -932,6 +998,7 @@ export async function updateSiteSettings(formData: FormData) {
     revalidatePath('/products');
     revalidatePath('/admin');
     revalidatePath('/admin/settings');
+    revalidatePath('/admin/orders');
     revalidatePath('/admin/faqs');
     return { success: true };
   } catch (error) {

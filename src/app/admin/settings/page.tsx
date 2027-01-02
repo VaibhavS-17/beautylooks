@@ -32,6 +32,15 @@ export default async function AdminSettingsPage() {
     social_youtube: siteSettingsData.social_youtube || '',
     business_address: siteSettingsData.business_address || '',
     business_phone: siteSettingsData.business_phone || '',
+    trade_name: siteSettingsData.trade_name || 'BEAUTY LOOKS',
+    gstin: siteSettingsData.gstin || '',
+    seller_state: siteSettingsData.seller_state || 'Maharashtra',
+    seller_state_code: siteSettingsData.seller_state_code || '27',
+    default_hsn_code: siteSettingsData.default_hsn_code || '3304',
+    default_gst_rate:
+      siteSettingsData.default_gst_rate !== null && siteSettingsData.default_gst_rate !== undefined
+        ? Number(siteSettingsData.default_gst_rate)
+        : 18,
   } : {
     hero_title: 'Beauty Looks Mumbai',
     hero_subtitle: 'GENUINE • SIMPLE • AFFORDABLE',
@@ -47,6 +56,12 @@ export default async function AdminSettingsPage() {
     social_youtube: '',
     business_address: '',
     business_phone: '',
+    trade_name: 'BEAUTY LOOKS',
+    gstin: '27AFXPT1740C1Z6',
+    seller_state: 'Maharashtra',
+    seller_state_code: '27',
+    default_hsn_code: '3304',
+    default_gst_rate: 18,
   };
 
   return <SettingsClient initialSettings={mappedSettings} />;

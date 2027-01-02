@@ -93,3 +93,9 @@ Migrations live in `supabase/migrations/` (`001` through `020`):
 - **Duplicate numbering:** There are two `016_` files (`016_fix_critical_rls.sql` and `016_hero_mobile_image.sql`). Both are independent and safe to apply in alphabetical order when setting up a fresh database.
 - **WhatsApp integration:** `020_whatsapp_integration.sql` adds `whatsapp_settings`, `whatsapp_logs`, public `site_settings.whatsapp_support_number`, order tracking columns, and WhatsApp opt-in fields on `restock_notifications` and `abandoned_cart_leads`; `021_whatsapp_fk_indexes.sql` adds covering partial indexes for the new foreign keys.
 - **SEO optimization fields:** `025_seo_fields.sql` adds optional SEO override columns (`meta_title`, `meta_description`, `seo_intro`, `sku`, `gtin`, `image_alts`, `ingredients`, `how_to_use`, `benefits`, `primary_keyword`, `related_category_slug`, brand/category `faqs`, and `site_settings` social/business contact fields), plus partial indexes on `products.sku` and `products.gtin`.
+- **GST Invoicing & Shiprocket Documents (`027_gst_invoicing_and_shiprocket_docs.sql`, applied):**
+  - `shipments.invoice_url` (stores Shiprocket invoice PDF URL alongside existing `label_url` and `manifest_url`).
+  - `site_settings` GST fields: `trade_name` (`BEAUTY LOOKS`), `gstin` (`27AFXPT1740C1Z6`), `seller_state` (`Maharashtra`), `seller_state_code` (`27`), `default_hsn_code` (`3304`), `default_gst_rate` (`18`). *(No legal name or bank account columns — Trade Name only; bank details omitted per CGST Rule 46 for prepaid B2C.)*
+  - `products.hsn_code` and `products.gst_rate` (optional per-product overrides of the global defaults).
+  - `orders.invoice_number` (unique sequential FY format, e.g. `BL/26-27/0001`) and `orders.invoice_date`.
+  - `invoice_sequences` table (RLS enabled, service-role only) and atomic `assign_invoice_number(p_order_id UUID)` `SECURITY DEFINER` RPC (`service_role` execute only).

@@ -8,14 +8,19 @@ import { updateOrderStatusAdmin } from '@/app/actions/adminActions';
 // WhatsApp automation temporarily disabled — re-enable later
 // import { resendOrderWhatsApp } from '@/app/actions/whatsappActions';
 import { ORDER_STATUS_LABELS, type OrderStatus } from '@/lib/orderStatus';
+import type { SellerGstSettings } from '@/lib/invoice/gst';
 
 interface AdminOrder {
   id: string;
   customerName: string;
   customerEmail: string;
+  customerPhone?: string | null;
   amount: number;
   status: OrderStatus;
   date: string;
+  createdAtIso?: string | null;
+  invoiceNumber?: string | null;
+  invoiceDate?: string | null;
   failedAt?: string | null;
   shippingAddress?: any;
   razorpayOrderId?: string;
@@ -27,7 +32,14 @@ interface AdminOrder {
   upiUtr?: string | null;
   utrStatus?: 'pending' | 'approved' | 'rejected' | null;
   utrVerifiedAt?: string | null;
-  items?: Array<{ name: string; quantity: number; unitPrice: number; image?: string }>;
+  items?: Array<{
+    name: string;
+    quantity: number;
+    unitPrice: number;
+    hsnCode?: string | null;
+    gstRate?: number | null;
+    image?: string;
+  }>;
 }
 
 export interface OrderStatusUpdateResult {
@@ -51,10 +63,12 @@ export default function OrdersClient({
   initialOrders,
   initialSelfFulfilPincodes = [],
   initialSelfFulfilEta = '1-2 business days',
+  sellerGstSettings,
 }: {
   initialOrders: AdminOrder[];
   initialSelfFulfilPincodes?: string[];
   initialSelfFulfilEta?: string;
+  sellerGstSettings?: SellerGstSettings;
 }) {
   const [orders, setOrders] = useState<AdminOrder[]>(initialOrders);
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
@@ -155,6 +169,7 @@ export default function OrdersClient({
         handleOrderStatus={handleOrderStatus}
         // handleResendWhatsApp={handleResendWhatsApp}
         selfFulfilPincodes={selfFulfilPincodes}
+        sellerGstSettings={sellerGstSettings}
       />
     </div>
   );

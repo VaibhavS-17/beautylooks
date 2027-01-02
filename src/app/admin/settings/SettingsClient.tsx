@@ -20,6 +20,12 @@ interface SiteSettings {
   social_youtube?: string;
   business_address?: string;
   business_phone?: string;
+  trade_name?: string;
+  gstin?: string;
+  seller_state?: string;
+  seller_state_code?: string;
+  default_hsn_code?: string;
+  default_gst_rate?: number;
 }
 
 export default function SettingsClient({ initialSettings }: { initialSettings: SiteSettings }) {

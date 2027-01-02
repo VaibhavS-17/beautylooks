@@ -53,6 +53,7 @@ export interface ShipmentRecord {
   pickup_status: string | null;
   pickup_scheduled_date: string | null;
   label_url: string | null;
+  invoice_url: string | null;
   manifest_url: string | null;
   weight_kg: number;
   length_cm: number;
@@ -109,6 +110,19 @@ export interface ShippingActionResult<T = ShipmentRecord> {
   success: boolean;
   data?: T;
   isDryRun?: boolean;
+  message?: string;
+  error?: string;
+}
+
+export type BulkShippingDocType = 'label' | 'invoice' | 'manifest';
+
+export interface BulkShippingDocResult {
+  success: boolean;
+  docType: BulkShippingDocType;
+  url?: string;
+  includedCount: number;
+  skippedCount: number;
+  includedOrderIds: string[];
   message?: string;
   error?: string;
 }

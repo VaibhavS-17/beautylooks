@@ -27,6 +27,8 @@ interface AdminProduct {
   metaDescription?: string | null;
   sku?: string | null;
   gtin?: string | null;
+  hsnCode?: string | null;
+  gstRate?: number | null;
   imageAlts?: string[];
   ingredients?: string | null;
   howToUse?: string | null;

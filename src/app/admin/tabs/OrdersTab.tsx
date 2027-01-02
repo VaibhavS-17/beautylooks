@@ -1,11 +1,44 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Search, Loader2, ChevronDown, ChevronUp, MapPin, CreditCard, CheckSquare, Square, Download, Filter, MessageCircle, Truck, X } from 'lucide-react';
+import {
+  Search,
+  Loader2,
+  ChevronDown,
+  ChevronUp,
+  MapPin,
+  CreditCard,
+  CheckSquare,
+  Square,
+  Download,
+  Filter,
+  MessageCircle,
+  Truck,
+  X,
+  Printer,
+  FileText,
+  ClipboardList,
+  Tag,
+} from 'lucide-react';
 import Image from 'next/image';
 import { formatPrice } from '@/lib/data';
 import { OrderShiprocketPanel } from '@/components/admin/OrderShiprocketPanel';
+import {
+  InvoicePrintView,
+  type PrintableInvoiceOrder,
+} from '@/components/shared/InvoicePrintView';
+import {
+  LocalDeliveryLabelsPrintView,
+  LocalDispatchSheetPrintView,
+  type LocalDeliveryPrintOrder,
+} from '@/components/admin/LocalPrintDocuments';
+import {
+  ensureInvoiceNumbersAction,
+  generateBulkShippingDocsAction,
+} from '@/app/actions/shippingActions';
+import type { SellerGstSettings } from '@/lib/invoice/gst';
+import type { BulkShippingDocType } from '@/lib/shipping/types';
 import {
   BULK_ORDER_STATUS_OPTIONS,
   ORDER_STATUS_LABELS,
@@ -21,9 +54,13 @@ interface AdminOrder {
   id: string;
   customerName: string;
   customerEmail: string;
+  customerPhone?: string | null;
   amount: number;
   status: OrderStatus;
   date: string;
+  createdAtIso?: string | null;
+  invoiceNumber?: string | null;
+  invoiceDate?: string | null;
   failedAt?: string | null;
   shippingAddress?: any;
   razorpayOrderId?: string;
@@ -33,7 +70,14 @@ interface AdminOrder {
   trackingUrl?: string | null;
   whatsappStatus?: string | null;
 
-  items?: Array<{ name: string; quantity: number; unitPrice: number; image?: string }>;
+  items?: Array<{
+    name: string;
+    quantity: number;
+    unitPrice: number;
+    hsnCode?: string | null;
+    gstRate?: number | null;
+    image?: string;
+  }>;
 }
 
 interface OrderStatusUpdateResult {
@@ -57,6 +101,7 @@ interface OrdersTabProps {
     eventType: 'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'failed'
   ) => Promise<void>;
   selfFulfilPincodes?: string[];
+  sellerGstSettings?: SellerGstSettings;
 }
 
 export default function OrdersTab({
@@ -65,6 +110,7 @@ export default function OrdersTab({
   handleOrderStatus,
   handleResendWhatsApp,
   selfFulfilPincodes = [],
+  sellerGstSettings,
 }: OrdersTabProps) {
   const [orderSearch, setOrderSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -75,6 +121,158 @@ export default function OrdersTab({
   const [selectedOrders, setSelectedOrders] = useState<Set<string>>(new Set());
   const [bulkStatus, setBulkStatus] = useState<OrderStatus>('shipped');
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+  const [busyDocAction, setBusyDocAction] = useState<string | null>(null);
+  const [invoiceMap, setInvoiceMap] = useState<
+    Record<string, { invoice_number: string; invoice_date: string }>
+  >({});
+  const [printJob, setPrintJob] = useState<
+    | { mode: 'invoice'; orders: PrintableInvoiceOrder[] }
+    | { mode: 'label'; orders: LocalDeliveryPrintOrder[] }
+    | { mode: 'dispatch'; orders: LocalDeliveryPrintOrder[] }
+    | null
+  >(null);
+
+  useEffect(() => {
+    if (!printJob) return;
+    const handleAfterPrint = () => setPrintJob(null);
+    window.addEventListener('afterprint', handleAfterPrint);
+    const timer = window.setTimeout(() => {
+      window.print();
+    }, 120);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, [printJob]);
+
+  const toPrintableInvoiceOrder = (
+    o: AdminOrder,
+    assignedMap: Record<string, { invoice_number: string; invoice_date: string }>
+  ): PrintableInvoiceOrder => {
+    const info = assignedMap[o.id] || invoiceMap[o.id];
+    return {
+      id: o.id,
+      status: o.status,
+      createdAt: o.createdAtIso || o.date,
+      invoiceNumber: info?.invoice_number || o.invoiceNumber || null,
+      invoiceDate: info?.invoice_date || o.invoiceDate || null,
+      totalAmount: o.amount,
+      paymentId: o.razorpayPaymentId || null,
+      shippingAddress: o.shippingAddress,
+      customerName: o.customerName,
+      customerEmail: o.customerEmail,
+      customerPhone: o.customerPhone || null,
+      items: (o.items || []).map((item) => ({
+        name: item.name,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        hsnCode: item.hsnCode || null,
+        gstRate: item.gstRate ?? null,
+        image: item.image,
+      })),
+    };
+  };
+
+  const toLocalDeliveryPrintOrder = (
+    o: AdminOrder,
+    assignedMap: Record<string, { invoice_number: string; invoice_date: string }>,
+    riderNote?: string
+  ): LocalDeliveryPrintOrder => {
+    const info = assignedMap[o.id] || invoiceMap[o.id];
+    const items = o.items || [];
+    const itemCount = items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
+    return {
+      id: o.id,
+      invoiceNumber: info?.invoice_number || o.invoiceNumber || null,
+      customerName: o.customerName,
+      customerPhone: o.customerPhone || null,
+      totalAmount: o.amount,
+      shippingAddress: o.shippingAddress,
+      itemCount,
+      riderNote: riderNote?.trim() || null,
+    };
+  };
+
+  const triggerLocalPrint = async (
+    targetOrders: AdminOrder[],
+    mode: 'invoice' | 'label' | 'dispatch',
+    options?: { filterToAllowlist?: boolean; riderNote?: string }
+  ) => {
+    const confirmedOnly = targetOrders.filter((o) =>
+      ['confirmed', 'shipped', 'delivered'].includes(o.status)
+    );
+    const eligible = options?.filterToAllowlist
+      ? confirmedOnly.filter((o) => {
+          const pc = String(o.shippingAddress?.pincode || o.shippingAddress?.zip || '')
+            .replace(/\D/g, '')
+            .slice(0, 6);
+          return /^\d{6}$/.test(pc) && selfFulfilPincodes.includes(pc);
+        })
+      : confirmedOnly;
+
+    const skipped = targetOrders.length - eligible.length;
+    if (eligible.length === 0) {
+      toast.error(
+        options?.filterToAllowlist
+          ? 'No selected orders are confirmed local Mumbai orders.'
+          : 'Confirm order payment before printing.'
+      );
+      return;
+    }
+
+    setBusyDocAction(`local-${mode}`);
+    try {
+      const assignedRes = await ensureInvoiceNumbersAction(eligible.map((o) => o.id));
+      const freshMap = assignedRes.success ? assignedRes.invoices : {};
+      if (Object.keys(freshMap).length > 0) {
+        setInvoiceMap((prev) => ({ ...prev, ...freshMap }));
+      }
+      if (skipped > 0) {
+        toast.success(`Prepared ${eligible.length} local order${eligible.length !== 1 ? 's' : ''} (${skipped} skipped).`);
+      }
+      if (mode === 'invoice') {
+        setPrintJob({
+          mode: 'invoice',
+          orders: eligible.map((o) => toPrintableInvoiceOrder(o, freshMap)),
+        });
+      } else {
+        setPrintJob({
+          mode,
+          orders: eligible.map((o) =>
+            toLocalDeliveryPrintOrder(o, freshMap, options?.riderNote)
+          ),
+        });
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to prepare print document.');
+    } finally {
+      setBusyDocAction(null);
+    }
+  };
+
+  const handleBulkShiprocketDoc = async (docType: BulkShippingDocType) => {
+    const ids = Array.from(selectedOrders);
+    if (ids.length === 0) return;
+    setBusyDocAction(`sr-${docType}`);
+    try {
+      const res = await generateBulkShippingDocsAction(ids, docType);
+      if (!res.success || !res.url) {
+        toast.error(res.error || `Could not generate bulk ${docType}.`, { duration: 5000 });
+        return;
+      }
+      toast.success(res.message || `Combined ${docType} PDF ready.`);
+      const opened = window.open(res.url, '_blank', 'noopener,noreferrer');
+      if (!opened) {
+        toast.success('Popup blocked — allow popups for this site or open PDF from order row.', {
+          duration: 6000,
+        });
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : `Bulk ${docType} request failed.`);
+    } finally {
+      setBusyDocAction(null);
+    }
+  };
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -480,34 +678,122 @@ export default function OrdersTab({
       </div>
 
       {selectedOrders.size > 0 && (
-        <div className="bg-[#1C1917] text-white p-4 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg animate-fade-in">
-          <span className="text-xs font-semibold">{selectedOrders.size} order{selectedOrders.size !== 1 ? 's' : ''} selected</span>
-          <div className="flex items-center gap-3">
-            <select
-              value={bulkStatus}
-              onChange={(e) => setBulkStatus(e.target.value as OrderStatus)}
-              className="bg-white/10 text-white border border-white/20 rounded-lg py-1.5 px-3 text-xs outline-none"
-            >
-              {BULK_ORDER_STATUS_OPTIONS.map((statusOption) => (
-                <option key={statusOption} value={statusOption} className="text-black">
-                  Mark {ORDER_STATUS_LABELS[statusOption]}
-                </option>
-              ))}
-            </select>
-            <button
-              onClick={requestBulkAction}
-              disabled={isBulkUpdating}
-              className="bg-[#CA8A04] hover:bg-amber-600 px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors disabled:opacity-50"
-            >
-              {isBulkUpdating && <Loader2 size={12} className="animate-spin" />}
-              <span>Apply</span>
-            </button>
-            <button
-              onClick={() => setSelectedOrders(new Set())}
-              className="text-white/60 hover:text-white text-xs font-semibold transition-colors"
-            >
-              Clear
-            </button>
+        <div className="bg-[#1C1917] text-white p-4 rounded-xl space-y-3 shadow-lg animate-fade-in">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <span className="text-xs font-semibold">{selectedOrders.size} order{selectedOrders.size !== 1 ? 's' : ''} selected</span>
+            <div className="flex items-center gap-3">
+              <select
+                value={bulkStatus}
+                onChange={(e) => setBulkStatus(e.target.value as OrderStatus)}
+                className="bg-white/10 text-white border border-white/20 rounded-lg py-1.5 px-3 text-xs outline-none"
+              >
+                {BULK_ORDER_STATUS_OPTIONS.map((statusOption) => (
+                  <option key={statusOption} value={statusOption} className="text-black">
+                    Mark {ORDER_STATUS_LABELS[statusOption]}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={requestBulkAction}
+                disabled={isBulkUpdating || busyDocAction !== null}
+                className="bg-[#CA8A04] hover:bg-amber-600 px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              >
+                {isBulkUpdating && <Loader2 size={12} className="animate-spin" />}
+                <span>Apply</span>
+              </button>
+              <button
+                onClick={() => setSelectedOrders(new Set())}
+                className="text-white/60 hover:text-white text-xs font-semibold transition-colors"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2.5 border-t border-white/15 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-white/60 font-semibold uppercase tracking-wider text-[10px] mr-1">
+                Shiprocket PDFs:
+              </span>
+              <button
+                type="button"
+                disabled={busyDocAction !== null}
+                onClick={() => handleBulkShiprocketDoc('label')}
+                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+              >
+                {busyDocAction === 'sr-label' ? <Loader2 size={11} className="animate-spin" /> : <Printer size={11} />}
+                Labels
+              </button>
+              <button
+                type="button"
+                disabled={busyDocAction !== null}
+                onClick={() => handleBulkShiprocketDoc('invoice')}
+                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+              >
+                {busyDocAction === 'sr-invoice' ? <Loader2 size={11} className="animate-spin" /> : <FileText size={11} />}
+                Invoices
+              </button>
+              <button
+                type="button"
+                disabled={busyDocAction !== null}
+                onClick={() => handleBulkShiprocketDoc('manifest')}
+                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+              >
+                {busyDocAction === 'sr-manifest' ? <Loader2 size={11} className="animate-spin" /> : <ClipboardList size={11} />}
+                Manifest
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-amber-300/90 font-semibold uppercase tracking-wider text-[10px] mr-1">
+                Local Print (A4):
+              </span>
+              <button
+                type="button"
+                disabled={busyDocAction !== null}
+                onClick={() =>
+                  triggerLocalPrint(
+                    orders.filter((o) => selectedOrders.has(o.id)),
+                    'invoice',
+                    { filterToAllowlist: true }
+                  )
+                }
+                className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-100 font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+              >
+                {busyDocAction === 'local-invoice' ? <Loader2 size={11} className="animate-spin" /> : <FileText size={11} />}
+                Invoices
+              </button>
+              <button
+                type="button"
+                disabled={busyDocAction !== null}
+                onClick={() =>
+                  triggerLocalPrint(
+                    orders.filter((o) => selectedOrders.has(o.id)),
+                    'label',
+                    { filterToAllowlist: true }
+                  )
+                }
+                className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-100 font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+              >
+                {busyDocAction === 'local-label' ? <Loader2 size={11} className="animate-spin" /> : <Tag size={11} />}
+                Labels
+              </button>
+              <button
+                type="button"
+                disabled={busyDocAction !== null}
+                onClick={() =>
+                  triggerLocalPrint(
+                    orders.filter((o) => selectedOrders.has(o.id)),
+                    'dispatch',
+                    { filterToAllowlist: true }
+                  )
+                }
+                className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-100 font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+              >
+                {busyDocAction === 'local-dispatch' ? <Loader2 size={11} className="animate-spin" /> : <ClipboardList size={11} />}
+                Dispatch Sheet
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -698,6 +984,12 @@ export default function OrdersTab({
                                     deliveryPostcode={order.shippingAddress?.pincode || order.shippingAddress?.zip || null}
                                     orderAmount={order.amount}
                                     selfFulfilPincodes={selfFulfilPincodes}
+                                    onPrintLocalInvoice={() =>
+                                      triggerLocalPrint([order], 'invoice')
+                                    }
+                                    onPrintLocalLabel={(riderNote) =>
+                                      triggerLocalPrint([order], 'label', { riderNote })
+                                    }
                                   />
 
                                   {/* WhatsApp automation temporarily disabled — re-enable later
@@ -841,6 +1133,26 @@ export default function OrdersTab({
           </div>
         </div>
       </div>
+
+      {printJob?.mode === 'invoice' && (
+        <InvoicePrintView
+          orders={printJob.orders}
+          sellerSettings={sellerGstSettings}
+          forceShow
+        />
+      )}
+      {printJob?.mode === 'label' && (
+        <LocalDeliveryLabelsPrintView
+          orders={printJob.orders}
+          sellerSettings={sellerGstSettings}
+        />
+      )}
+      {printJob?.mode === 'dispatch' && (
+        <LocalDispatchSheetPrintView
+          orders={printJob.orders}
+          sellerSettings={sellerGstSettings}
+        />
+      )}
     </div>
   );
 }

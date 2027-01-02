@@ -14,12 +14,17 @@ import {
   AlertCircle,
   MapPin,
   CheckCircle2,
+  FileText,
+  ClipboardList,
+  Tag,
 } from 'lucide-react';
 import {
   assignAwbAction,
   cancelShipmentAction,
   createShipmentAction,
+  generateInvoiceAction,
   generateLabelAction,
+  generateManifestAction,
   getCourierRatesForOrderAction,
   getOrderShipmentAction,
   schedulePickupAction,
@@ -34,6 +39,8 @@ interface OrderShiprocketPanelProps {
   deliveryPostcode?: string | null;
   orderAmount: number;
   selfFulfilPincodes?: string[];
+  onPrintLocalInvoice?: () => Promise<void>;
+  onPrintLocalLabel?: (riderNote: string) => void;
 }
 
 export function OrderShiprocketPanel({
@@ -42,6 +49,8 @@ export function OrderShiprocketPanel({
   deliveryPostcode,
   orderAmount,
   selfFulfilPincodes = [],
+  onPrintLocalInvoice,
+  onPrintLocalLabel,
 }: OrderShiprocketPanelProps) {
   const [shipment, setShipment] = useState<ShipmentRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -214,12 +223,75 @@ export function OrderShiprocketPanel({
       setShipment(res.data);
       toast.success('Label generated!');
       if (res.data.label_url) {
-        window.open(res.data.label_url, '_blank', 'noopener,noreferrer');
+        const opened = window.open(res.data.label_url, '_blank', 'noopener,noreferrer');
+        if (!opened) toast.success('Popup blocked — click "Open Label" to view PDF.');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to generate label.';
       setErrorMsg(msg);
       toast.error(msg);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleGenerateInvoice = async () => {
+    if (!shipment) return;
+    setBusyAction('invoice');
+    setErrorMsg(null);
+    try {
+      const res = await generateInvoiceAction(shipment.id);
+      if (!res.success || !res.data) {
+        setErrorMsg(res.error || 'Failed to generate Shiprocket invoice.');
+        toast.error(res.error || 'Failed to generate Shiprocket invoice.');
+        return;
+      }
+      setShipment(res.data);
+      toast.success('Shiprocket invoice ready!');
+      if (res.data.invoice_url) {
+        const opened = window.open(res.data.invoice_url, '_blank', 'noopener,noreferrer');
+        if (!opened) toast.success('Popup blocked — click "Open Invoice" to view PDF.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to generate Shiprocket invoice.';
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleGenerateManifest = async () => {
+    if (!shipment) return;
+    setBusyAction('manifest');
+    setErrorMsg(null);
+    try {
+      const res = await generateManifestAction(shipment.id);
+      if (!res.success || !res.data) {
+        setErrorMsg(res.error || 'Failed to generate manifest.');
+        toast.error(res.error || 'Failed to generate manifest.');
+        return;
+      }
+      setShipment(res.data);
+      toast.success('Manifest ready!');
+      if (res.data.manifest_url) {
+        const opened = window.open(res.data.manifest_url, '_blank', 'noopener,noreferrer');
+        if (!opened) toast.success('Popup blocked — click "Open Manifest" to view PDF.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to generate manifest.';
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleLocalInvoicePrint = async () => {
+    if (!onPrintLocalInvoice) return;
+    setBusyAction('local-invoice');
+    try {
+      await onPrintLocalInvoice();
     } finally {
       setBusyAction(null);
     }
@@ -385,6 +457,36 @@ export function OrderShiprocketPanel({
                 </button>
               )}
             </>
+          )}
+          {(canCreate || isDelivered) && (onPrintLocalInvoice || onPrintLocalLabel) && (
+            <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#EFECE6]">
+              {onPrintLocalInvoice && (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={handleLocalInvoicePrint}
+                  className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] disabled:opacity-50 inline-flex items-center gap-1"
+                >
+                  {busyAction === 'local-invoice' ? (
+                    <Loader2 size={10} className="animate-spin" />
+                  ) : (
+                    <FileText size={10} />
+                  )}
+                  Print Invoice (A4)
+                </button>
+              )}
+              {onPrintLocalLabel && (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => onPrintLocalLabel(selfNote)}
+                  className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] disabled:opacity-50 inline-flex items-center gap-1"
+                >
+                  <Tag size={10} />
+                  Print Label / Slip
+                </button>
+              )}
+            </div>
           )}
         </div>
       ) : !shipment || isCancelled ? (
@@ -567,6 +669,55 @@ export function OrderShiprocketPanel({
                 >
                   {busyAction === 'label' ? <Loader2 size={10} className="animate-spin" /> : <Printer size={10} />}
                   Generate Label
+                </button>
+              )
+            )}
+
+            {shipment.invoice_url ? (
+              <a
+                href={shipment.invoice_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] inline-flex items-center gap-1"
+              >
+                <FileText size={10} />
+                Open Invoice
+              </a>
+            ) : (
+              shipment.shiprocket_order_id && (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={handleGenerateInvoice}
+                  className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] disabled:opacity-50 inline-flex items-center gap-1"
+                >
+                  {busyAction === 'invoice' ? <Loader2 size={10} className="animate-spin" /> : <FileText size={10} />}
+                  Generate Invoice
+                </button>
+              )
+            )}
+
+            {shipment.manifest_url ? (
+              <a
+                href={shipment.manifest_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] inline-flex items-center gap-1"
+              >
+                <ClipboardList size={10} />
+                Open Manifest
+              </a>
+            ) : (
+              shipment.awb_code &&
+              shipment.pickup_status === 'scheduled' && (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={handleGenerateManifest}
+                  className="px-2 py-1 rounded border border-[#EFECE6] bg-white text-[#1C1917] text-[10px] font-semibold hover:border-[#CA8A04] disabled:opacity-50 inline-flex items-center gap-1"
+                >
+                  {busyAction === 'manifest' ? <Loader2 size={10} className="animate-spin" /> : <ClipboardList size={10} />}
+                  Generate Manifest
                 </button>
               )
             )}

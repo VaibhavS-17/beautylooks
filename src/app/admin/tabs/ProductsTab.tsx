@@ -32,6 +32,8 @@ interface AdminProduct {
   metaDescription?: string | null;
   sku?: string | null;
   gtin?: string | null;
+  hsnCode?: string | null;
+  gstRate?: number | null;
   imageAlts?: string[];
   ingredients?: string | null;
   howToUse?: string | null;
@@ -589,6 +591,32 @@ export default function ProductsTab({
                         className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
                       />
                     </div>
+                    <div className="flex flex-col">
+                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                        HSN Code (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        name="hsnCode"
+                        maxLength={8}
+                        placeholder="Default: 3304"
+                        className="w-full text-sm font-mono uppercase placeholder:normal-case placeholder:font-sans py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                      />
+                    </div>
+                    <div className="flex flex-col">
+                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                        GST Rate % (Optional)
+                      </label>
+                      <input
+                        type="number"
+                        name="gstRate"
+                        min={0}
+                        max={28}
+                        step="0.01"
+                        placeholder="Default: 18"
+                        className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                      />
+                    </div>
                   </div>
                 </SeoEditorCard>
 
@@ -888,6 +916,34 @@ export default function ProductsTab({
                         pattern="[0-9]{8,14}"
                         title="8 to 14 digit barcode number"
                         placeholder="e.g. 8901234567890"
+                        className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                      />
+                    </div>
+                    <div className="flex flex-col">
+                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                        HSN Code (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        name="hsnCode"
+                        defaultValue={editProductItem.hsnCode || ''}
+                        maxLength={8}
+                        placeholder="Default: 3304"
+                        className="w-full text-sm font-mono uppercase placeholder:normal-case placeholder:font-sans py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
+                      />
+                    </div>
+                    <div className="flex flex-col">
+                      <label className="text-[11px] uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                        GST Rate % (Optional)
+                      </label>
+                      <input
+                        type="number"
+                        name="gstRate"
+                        defaultValue={editProductItem.gstRate ?? ''}
+                        min={0}
+                        max={28}
+                        step="0.01"
+                        placeholder="Default: 18"
                         className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none bg-white"
                       />
                     </div>

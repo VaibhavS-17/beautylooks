@@ -4,6 +4,8 @@ import { canTransitionOrderStatus, type OrderStatus } from '@/lib/orderStatus';
 // WhatsApp automation temporarily disabled — re-enable later
 // import { notifyOrderStatusChange } from '@/lib/whatsapp/service';
 import { sendOrderStatusEmail } from '@/lib/emailService';
+import { normalizeGstRate, normalizeHsnCode } from '@/lib/invoice/gst';
+import { getSellerGstSettings } from '@/lib/invoice/server';
 import { getShippingSettings, isSelfFulfilPincode, shouldUseDryRun } from './config';
 import { shiprocketClient, ShiprocketApiError } from './shiprocketClient';
 import {
@@ -13,6 +15,8 @@ import {
   shouldAdvanceShipmentStatus,
 } from './statusMapper';
 import type {
+  BulkShippingDocResult,
+  BulkShippingDocType,
   CourierOption,
   ParcelDimensions,
   ServiceabilityResult,
@@ -454,7 +458,9 @@ export async function createShipmentForOrder(
         products (
           id,
           name,
-          slug
+          slug,
+          hsn_code,
+          gst_rate
         )
       )
     `
@@ -510,16 +516,21 @@ export async function createShipmentForOrder(
     return { success: false, error: 'Order has no line items.' };
   }
 
+  const sellerGst = await getSellerGstSettings();
   const orderItemsPayload = rawItems.map((item, idx) => {
     const prod = Array.isArray(item.products) ? item.products[0] : item.products;
     const units = Math.max(1, Number(item.quantity) || 1);
     const sellingPrice = Number(item.unit_price) || 0;
     const skuSource = prod?.slug || prod?.id || item.product_id || `ITEM-${idx + 1}`;
+    const hsn = normalizeHsnCode(prod?.hsn_code, sellerGst.defaultHsnCode);
+    const tax = normalizeGstRate(prod?.gst_rate, sellerGst.defaultGstRate);
     return {
       name: String(prod?.name || 'Beauty Looks Product').slice(0, 100),
       sku: String(skuSource).slice(0, 50),
       units,
       selling_price: sellingPrice,
+      tax,
+      hsn,
     };
   });
 
@@ -1015,6 +1026,328 @@ export async function generateLabelForShipment(shipmentId: string): Promise<Ship
     const msg = err instanceof Error ? err.message : 'Failed to generate shipping label.';
     return { success: false, error: msg };
   }
+}
+
+export async function generateInvoiceForShipment(shipmentId: string): Promise<ShippingActionResult> {
+  const supabase = createAdminClient();
+  const { data: shipment, error } = await supabase
+    .from('shipments')
+    .select('*')
+    .eq('id', shipmentId)
+    .maybeSingle();
+
+  if (error || !shipment) return { success: false, error: 'Shipment not found.' };
+  if (shipment.provider !== 'shiprocket') {
+    return { success: false, error: 'Shiprocket invoice is only available for Shiprocket shipments.' };
+  }
+  if (!shipment.shiprocket_order_id) {
+    return { success: false, error: 'Missing Shiprocket order ID.' };
+  }
+  if (shipment.is_dry_run) {
+    return {
+      success: false,
+      isDryRun: true,
+      error: 'Shiprocket invoice PDFs are only generated for live Shiprocket shipments.',
+    };
+  }
+
+  try {
+    const response = await shiprocketClient.generateInvoice([Number(shipment.shiprocket_order_id)]);
+    const invoiceUrl = response?.invoice_url ? String(response.invoice_url).trim() : '';
+    if (!invoiceUrl) {
+      return {
+        success: false,
+        error: response?.message || 'Shiprocket did not return an invoice URL.',
+      };
+    }
+
+    const { data: updated } = await supabase
+      .from('shipments')
+      .update({
+        invoice_url: invoiceUrl,
+        last_error: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', shipment.id)
+      .select('*')
+      .single();
+
+    await recordShipmentEvent({
+      shipmentId: shipment.id,
+      source: 'api',
+      status: shipment.shipment_status,
+      providerStatus: 'INVOICE_GENERATED',
+      statusDescription: 'Shiprocket invoice PDF generated.',
+      dedupeKey: makeDedupeKey([shipment.id, 'invoice', invoiceUrl]),
+    });
+
+    return {
+      success: true,
+      data: updated as ShipmentRecord,
+      message: 'Shiprocket invoice ready.',
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to generate Shiprocket invoice.';
+    return { success: false, error: msg };
+  }
+}
+
+async function fetchManifestUrlWithFallback(
+  shipmentIds: number[],
+  orderIds: number[]
+): Promise<{ manifestUrl: string; errorMessage?: string }> {
+  let lastError: string | undefined;
+
+  try {
+    const genRes = await shiprocketClient.generateManifest(shipmentIds);
+    const url = genRes?.manifest_url ? String(genRes.manifest_url).trim() : '';
+    if (url) return { manifestUrl: url };
+
+    const apiErrors = Array.isArray(genRes?.error) ? genRes.error.filter(Boolean).join('; ') : '';
+    lastError = genRes?.message || apiErrors || 'Manifest URL not returned by generate endpoint.';
+  } catch (err) {
+    lastError = err instanceof Error ? err.message : 'Manifest generate request failed.';
+  }
+
+  // Fallback to /manifests/print when manifest was already generated on Shiprocket
+  if (orderIds.length > 0) {
+    try {
+      const printRes = await shiprocketClient.printManifest(orderIds);
+      const printUrl = printRes?.manifest_url ? String(printRes.manifest_url).trim() : '';
+      if (printUrl) return { manifestUrl: printUrl };
+      if (printRes?.message) lastError = String(printRes.message);
+    } catch (printErr) {
+      if (!lastError && printErr instanceof Error) {
+        lastError = printErr.message;
+      }
+    }
+  }
+
+  return { manifestUrl: '', errorMessage: lastError };
+}
+
+export async function generateManifestForShipment(shipmentId: string): Promise<ShippingActionResult> {
+  const supabase = createAdminClient();
+  const { data: shipment, error } = await supabase
+    .from('shipments')
+    .select('*')
+    .eq('id', shipmentId)
+    .maybeSingle();
+
+  if (error || !shipment) return { success: false, error: 'Shipment not found.' };
+  if (shipment.provider !== 'shiprocket') {
+    return { success: false, error: 'Shiprocket manifest is only available for Shiprocket shipments.' };
+  }
+  if (!shipment.awb_code) {
+    return { success: false, error: 'Assign an AWB before generating a manifest.' };
+  }
+  if (shipment.pickup_status !== 'scheduled') {
+    return { success: false, error: 'Schedule courier pickup before generating a manifest.' };
+  }
+  if (!shipment.shiprocket_shipment_id) {
+    return { success: false, error: 'Missing Shiprocket shipment ID.' };
+  }
+  if (shipment.is_dry_run) {
+    return {
+      success: false,
+      isDryRun: true,
+      error: 'Shiprocket manifests are only generated for live Shiprocket shipments.',
+    };
+  }
+
+  const orderIds = shipment.shiprocket_order_id ? [Number(shipment.shiprocket_order_id)] : [];
+  const { manifestUrl, errorMessage } = await fetchManifestUrlWithFallback(
+    [Number(shipment.shiprocket_shipment_id)],
+    orderIds
+  );
+
+  if (!manifestUrl) {
+    return {
+      success: false,
+      error: errorMessage || 'Shiprocket did not return a manifest URL.',
+    };
+  }
+
+  const { data: updated } = await supabase
+    .from('shipments')
+    .update({
+      manifest_url: manifestUrl,
+      last_error: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', shipment.id)
+    .select('*')
+    .single();
+
+  await recordShipmentEvent({
+    shipmentId: shipment.id,
+    source: 'api',
+    status: shipment.shipment_status,
+    providerStatus: 'MANIFEST_GENERATED',
+    statusDescription: 'Shiprocket manifest PDF generated.',
+    dedupeKey: makeDedupeKey([shipment.id, 'manifest', manifestUrl]),
+  });
+
+  return {
+    success: true,
+    data: updated as ShipmentRecord,
+    message: 'Shiprocket manifest ready.',
+  };
+}
+
+/**
+ * Generates a single combined Shiprocket PDF URL (label, invoice, or manifest)
+ * for all eligible live Shiprocket shipments matching the given order IDs.
+ * Local Mumbai, dry-run, cancelled, or prerequisite-missing orders are skipped.
+ */
+export async function generateBulkShippingDocs(
+  orderIds: string[],
+  docType: BulkShippingDocType
+): Promise<BulkShippingDocResult> {
+  const uniqueOrderIds = Array.from(new Set(orderIds.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueOrderIds.length === 0) {
+    return {
+      success: false,
+      docType,
+      includedCount: 0,
+      skippedCount: 0,
+      includedOrderIds: [],
+      error: 'Select at least one order first.',
+    };
+  }
+
+  const supabase = createAdminClient();
+  const { data: shipments, error } = await supabase
+    .from('shipments')
+    .select('*')
+    .in('order_id', uniqueOrderIds)
+    .eq('provider', 'shiprocket')
+    .neq('shipment_status', 'Cancelled');
+
+  if (error) {
+    return {
+      success: false,
+      docType,
+      includedCount: 0,
+      skippedCount: uniqueOrderIds.length,
+      includedOrderIds: [],
+      error: error.message || 'Failed to load shipments.',
+    };
+  }
+
+  const eligible = ((shipments || []) as ShipmentRecord[]).filter((s) => {
+    if (s.is_dry_run) return false;
+    if (docType === 'invoice') return Boolean(s.shiprocket_order_id);
+    if (docType === 'label') return Boolean(s.awb_code && s.shiprocket_shipment_id);
+    // manifest requires AWB + scheduled pickup + shipment ID
+    return Boolean(s.awb_code && s.pickup_status === 'scheduled' && s.shiprocket_shipment_id);
+  });
+
+  const skippedCount = Math.max(0, uniqueOrderIds.length - eligible.length);
+  if (eligible.length === 0) {
+    const reqMsg =
+      docType === 'invoice'
+        ? 'live Shiprocket orders with a created shipment'
+        : docType === 'label'
+        ? 'live Shiprocket orders with an assigned AWB'
+        : 'live Shiprocket orders with an AWB and scheduled pickup';
+    return {
+      success: false,
+      docType,
+      includedCount: 0,
+      skippedCount,
+      includedOrderIds: [],
+      error: `No selected orders qualify (requires ${reqMsg}).`,
+    };
+  }
+
+  const srOrderIds = eligible
+    .map((s) => (s.shiprocket_order_id ? Number(s.shiprocket_order_id) : 0))
+    .filter((id) => id > 0);
+  const srShipmentIds = eligible
+    .map((s) => (s.shiprocket_shipment_id ? Number(s.shiprocket_shipment_id) : 0))
+    .filter((id) => id > 0);
+
+  let url = '';
+  let apiError: string | undefined;
+
+  try {
+    if (docType === 'label') {
+      const res = await shiprocketClient.generateLabel(srShipmentIds);
+      url = res?.label_url ? String(res.label_url).trim() : '';
+      if (!url) apiError = res?.message || 'Shiprocket did not return a combined label URL.';
+    } else if (docType === 'invoice') {
+      const res = await shiprocketClient.generateInvoice(srOrderIds);
+      url = res?.invoice_url ? String(res.invoice_url).trim() : '';
+      if (!url) apiError = res?.message || 'Shiprocket did not return a combined invoice URL.';
+    } else {
+      const manifestRes = await fetchManifestUrlWithFallback(srShipmentIds, srOrderIds);
+      url = manifestRes.manifestUrl;
+      apiError = manifestRes.errorMessage;
+    }
+  } catch (err) {
+    apiError = err instanceof Error ? err.message : `Failed to generate bulk ${docType}.`;
+  }
+
+  if (!url) {
+    return {
+      success: false,
+      docType,
+      includedCount: 0,
+      skippedCount: uniqueOrderIds.length,
+      includedOrderIds: [],
+      error: apiError || `Shiprocket did not return a ${docType} URL.`,
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const eligibleIds = eligible.map((s) => s.id);
+  const columnName =
+    docType === 'label' ? 'label_url' : docType === 'invoice' ? 'invoice_url' : 'manifest_url';
+
+  await supabase
+    .from('shipments')
+    .update({ [columnName]: url, last_error: null, updated_at: nowIso })
+    .in('id', eligibleIds);
+
+  const eventTag =
+    docType === 'label'
+      ? 'LABEL_GENERATED'
+      : docType === 'invoice'
+      ? 'INVOICE_GENERATED'
+      : 'MANIFEST_GENERATED';
+  const eventDesc =
+    docType === 'label'
+      ? 'Shipping label generated (bulk).'
+      : docType === 'invoice'
+      ? 'Shiprocket invoice PDF generated (bulk).'
+      : 'Shiprocket manifest PDF generated (bulk).';
+
+  await Promise.all(
+    eligible.map((s) =>
+      recordShipmentEvent({
+        shipmentId: s.id,
+        source: 'api',
+        status: s.shipment_status,
+        providerStatus: eventTag,
+        statusDescription: eventDesc,
+        dedupeKey: makeDedupeKey([s.id, docType, url]),
+      })
+    )
+  );
+
+  const labelWord = docType === 'label' ? 'label' : docType === 'invoice' ? 'invoice' : 'manifest';
+  const skipNote = skippedCount > 0 ? ` (${skippedCount} skipped)` : '';
+
+  return {
+    success: true,
+    docType,
+    url,
+    includedCount: eligible.length,
+    skippedCount,
+    includedOrderIds: eligible.map((s) => s.order_id),
+    message: `Generated ${labelWord} PDF for ${eligible.length} order${eligible.length !== 1 ? 's' : ''}${skipNote}.`,
+  };
 }
 
 export async function cancelShipmentForOrder(shipmentId: string): Promise<ShippingActionResult> {

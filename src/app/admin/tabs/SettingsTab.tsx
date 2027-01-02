@@ -20,6 +20,12 @@ interface SettingsTabProps {
     social_youtube?: string;
     business_address?: string;
     business_phone?: string;
+    trade_name?: string;
+    gstin?: string;
+    seller_state?: string;
+    seller_state_code?: string;
+    default_hsn_code?: string;
+    default_gst_rate?: number;
   };
   handleSettingsSubmit: (e: React.FormEvent<HTMLFormElement>) => Promise<void>;
   loading: boolean;
@@ -215,6 +221,112 @@ export default function SettingsTab({
                 placeholder="https://youtube.com/@..."
                 className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
               />
+            </div>
+          </div>
+        </div>
+
+        {/* Business & GST Invoice Details (Trade Name Only — No Bank Details) */}
+        <div className="pt-6 border-t border-[#EFECE6] space-y-4">
+          <div>
+            <h3 className="text-sm font-bold text-[#1C1917] uppercase tracking-wider">
+              Business &amp; GST Invoice Details
+            </h3>
+            <p className="text-xs text-[#8A8177] mt-0.5">
+              Printed on customer and local delivery GST Tax Invoices (uses the Business Street Address above). Trade Name only — bank details are intentionally omitted.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex flex-col">
+              <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                Trade Name
+              </label>
+              <input
+                type="text"
+                name="tradeName"
+                defaultValue={siteSettings.trade_name || 'BEAUTY LOOKS'}
+                placeholder="BEAUTY LOOKS"
+                maxLength={120}
+                className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                GSTIN (15 characters)
+              </label>
+              <input
+                type="text"
+                name="gstin"
+                defaultValue={siteSettings.gstin || ''}
+                placeholder="27AFXPT1740C1Z6"
+                maxLength={15}
+                className="w-full text-sm font-mono uppercase py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                Seller State
+              </label>
+              <input
+                type="text"
+                name="sellerState"
+                defaultValue={siteSettings.seller_state || 'Maharashtra'}
+                placeholder="Maharashtra"
+                className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                Seller State Code (2 digits)
+              </label>
+              <input
+                type="text"
+                name="sellerStateCode"
+                defaultValue={siteSettings.seller_state_code || '27'}
+                placeholder="27"
+                pattern="[0-9]{2}"
+                maxLength={2}
+                className="w-full text-sm font-mono py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                Default HSN Code
+              </label>
+              <input
+                type="text"
+                name="defaultHsnCode"
+                defaultValue={siteSettings.default_hsn_code || '3304'}
+                placeholder="3304"
+                maxLength={8}
+                className="w-full text-sm font-mono uppercase py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+              />
+              <span className="text-[11px] text-[#8A8177] mt-1">
+                Used when a product does not specify its own HSN code.
+              </span>
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-xs uppercase tracking-wider font-semibold text-[#5C554D] mb-1">
+                Default GST Rate (%)
+              </label>
+              <input
+                type="number"
+                name="defaultGstRate"
+                defaultValue={siteSettings.default_gst_rate ?? 18}
+                min={0}
+                max={28}
+                step="0.01"
+                placeholder="18"
+                className="w-full text-sm py-2 px-3 border border-[#EFECE6] rounded-xl focus:border-[#CA8A04] outline-none"
+              />
+              <span className="text-[11px] text-[#8A8177] mt-1">
+                Prices are treated as GST-inclusive. Overridable per product.
+              </span>
             </div>
           </div>
         </div>

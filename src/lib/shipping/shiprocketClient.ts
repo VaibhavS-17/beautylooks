@@ -117,6 +117,7 @@ export interface CreateAdhocOrderPayload {
     selling_price: number;
     discount?: number;
     tax?: number;
+    hsn?: string;
   }>;
   payment_method: 'Prepaid' | 'COD';
   sub_total: number;
@@ -184,6 +185,42 @@ export const shiprocketClient = {
       method: 'POST',
       path: '/courier/generate/label',
       body: { shipment_id: shipmentIds },
+    });
+  },
+
+  generateInvoice(orderIds: number[]) {
+    return shiprocketRequest({
+      method: 'POST',
+      path: '/orders/print/invoice',
+      body: { ids: orderIds.map(String) },
+    });
+  },
+
+  async generateManifest(shipmentIds: number[]) {
+    try {
+      return await shiprocketRequest({
+        method: 'POST',
+        path: '/manifests/generate',
+        body: { shipment_id: shipmentIds },
+      });
+    } catch (err) {
+      // Shiprocket's OpenAPI schema uses "ids" on some deployments while core docs use "shipment_id"
+      if (err instanceof ShiprocketApiError && err.status === 422) {
+        return shiprocketRequest({
+          method: 'POST',
+          path: '/manifests/generate',
+          body: { ids: shipmentIds },
+        });
+      }
+      throw err;
+    }
+  },
+
+  printManifest(orderIds: number[]) {
+    return shiprocketRequest({
+      method: 'POST',
+      path: '/manifests/print',
+      body: { order_ids: orderIds },
     });
   },
 

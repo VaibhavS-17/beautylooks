@@ -9,13 +9,17 @@ import {
   assignAwbForShipment,
   cancelShipmentForOrder,
   createShipmentForOrder,
+  generateBulkShippingDocs,
+  generateInvoiceForShipment,
   generateLabelForShipment,
+  generateManifestForShipment,
   getShippingRates,
   schedulePickupForShipment,
   trackOrderShipment,
   updateSelfDeliveryStatus,
 } from '@/lib/shipping/service';
-import type { ParcelDimensions, ShippingSettings } from '@/lib/shipping/types';
+import { ensureInvoiceNumbers } from '@/lib/invoice/server';
+import type { BulkShippingDocType, ParcelDimensions, ShippingSettings } from '@/lib/shipping/types';
 
 async function assertAdmin() {
   const supabase = await createClient();
@@ -156,6 +160,65 @@ export async function generateLabelAction(shipmentId: string) {
   const result = await generateLabelForShipment(shipmentId);
   revalidatePath('/admin/orders');
   return result;
+}
+
+export async function generateInvoiceAction(shipmentId: string) {
+  await assertAdmin();
+  const result = await generateInvoiceForShipment(shipmentId);
+  revalidatePath('/admin/orders');
+  return result;
+}
+
+export async function generateManifestAction(shipmentId: string) {
+  await assertAdmin();
+  const result = await generateManifestForShipment(shipmentId);
+  revalidatePath('/admin/orders');
+  return result;
+}
+
+const bulkDocSchema = z.object({
+  orderIds: z.array(z.string().uuid()).min(1).max(200),
+  docType: z.enum(['label', 'invoice', 'manifest']),
+});
+
+export async function generateBulkShippingDocsAction(
+  orderIds: string[],
+  docType: BulkShippingDocType
+) {
+  await assertAdmin();
+  const parsed = bulkDocSchema.safeParse({ orderIds, docType });
+  if (!parsed.success) {
+    return {
+      success: false,
+      docType,
+      includedCount: 0,
+      skippedCount: orderIds.length,
+      includedOrderIds: [],
+      error: parsed.error.issues[0]?.message || 'Invalid bulk document request.',
+    };
+  }
+  const result = await generateBulkShippingDocs(parsed.data.orderIds, parsed.data.docType);
+  revalidatePath('/admin/orders');
+  return result;
+}
+
+const invoiceNumbersSchema = z.object({
+  orderIds: z.array(z.string().uuid()).min(1).max(200),
+});
+
+export async function ensureInvoiceNumbersAction(orderIds: string[]) {
+  await assertAdmin();
+  const parsed = invoiceNumbersSchema.safeParse({ orderIds });
+  if (!parsed.success) {
+    return {
+      success: false,
+      invoices: {},
+      error: parsed.error.issues[0]?.message || 'Invalid order IDs.',
+    };
+  }
+  const invoices = await ensureInvoiceNumbers(parsed.data.orderIds);
+  revalidatePath('/admin/orders');
+  return { success: true, invoices };
 }
 
 export async function cancelShipmentAction(orderId: string, shipmentId: string) {
