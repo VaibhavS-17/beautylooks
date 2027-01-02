@@ -44,7 +44,8 @@ export default async function AdminLayout({
     { count: blogsCount },
     { count: discountsCount },
     { count: messagesCount },
-    waFailedRes
+    // WhatsApp automation temporarily disabled — re-enable later
+    // waFailedRes
   ] = await Promise.all([
     supabase.from('orders').select('*', { count: 'exact', head: true }),
     supabase.from('products').select('*', { count: 'exact', head: true }),
@@ -54,7 +55,7 @@ export default async function AdminLayout({
     supabase.from('blog_posts').select('*', { count: 'exact', head: true }),
     supabase.from('discount_codes').select('*', { count: 'exact', head: true }),
     supabase.from('contact_messages').select('*', { count: 'exact', head: true }).eq('status', 'unread'),
-    supabase.from('whatsapp_logs').select('*', { count: 'exact', head: true }).eq('status', 'failed'),
+    // supabase.from('whatsapp_logs').select('*', { count: 'exact', head: true }).eq('status', 'failed'),
   ]);
 
   const counts = {
@@ -66,7 +67,7 @@ export default async function AdminLayout({
     blogs: blogsCount || 0,
     discounts: discountsCount || 0,
     messages: messagesCount || 0,
-    whatsappFailed: waFailedRes.error ? 0 : (waFailedRes.count || 0),
+    whatsappFailed: 0, // waFailedRes.error ? 0 : (waFailedRes.count || 0),
   };
 
   return (

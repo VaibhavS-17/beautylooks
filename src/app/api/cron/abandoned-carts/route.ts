@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getWhatsAppSettings } from '@/lib/whatsapp/config';
-import { notifyAbandonedCartLead } from '@/lib/whatsapp/service';
+// WhatsApp automation temporarily disabled — re-enable later
+// import { getWhatsAppSettings } from '@/lib/whatsapp/config';
+// import { notifyAbandonedCartLead } from '@/lib/whatsapp/service';
 
 function isAuthorized(req: Request): boolean {
   const secret = process.env.CRON_SECRET?.trim();
@@ -35,6 +36,14 @@ async function handleAbandonedCartCron(req: Request) {
       console.warn('[Cron] Failed to prune stale rate_limits:', cleanupErr.message);
     }
 
+    // WhatsApp automation temporarily disabled — re-enable later
+    return NextResponse.json({
+      status: 'skipped',
+      reason: 'WhatsApp automation is temporarily disabled.',
+      processed: 0,
+    });
+
+    /*
     const settings = await getWhatsAppSettings();
     if (!settings.is_enabled || !settings.notify_abandoned_cart) {
       return NextResponse.json({
@@ -94,6 +103,7 @@ async function handleAbandonedCartCron(req: Request) {
       dryRun,
       failed,
     });
+    */
   } catch (err) {
     console.error('[Cron] Unexpected error processing abandoned carts:', err);
     return NextResponse.json({ error: 'Internal error' }, { status: 500 });

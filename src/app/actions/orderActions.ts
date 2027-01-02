@@ -8,7 +8,9 @@ import { getClientIp, rateLimit } from '@/lib/rate-limit';
 import { validateDiscountCode } from './discountActions';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
-import { notifyOrderConfirmed, notifyOrderStatusChange } from '@/lib/whatsapp/service';
+// WhatsApp automation temporarily disabled — re-enable later
+// import { notifyOrderConfirmed, notifyOrderStatusChange } from '@/lib/whatsapp/service';
+import { sendOrderConfirmedEmail, sendOrderStatusEmail } from '@/lib/emailService';
 import { getVerifiedCartSessionId, markCartConverted } from '@/lib/cart-session';
 
 function getRazorpayInstance() {
@@ -322,9 +324,13 @@ export async function createRazorpayOrder(data: {
     }
 
     if (isFreeOrder) {
-      await notifyOrderConfirmed(order.id).catch((err) =>
-        console.error('[WhatsApp] Free order confirmation error:', err)
+      await sendOrderConfirmedEmail(order.id).catch((err) =>
+        console.error('[EmailService] Free order confirmation error:', err)
       );
+      // WhatsApp automation temporarily disabled — re-enable later
+      // await notifyOrderConfirmed(order.id).catch((err) =>
+      //   console.error('[WhatsApp] Free order confirmation error:', err)
+      // );
       revalidatePath('/', 'layout');
       return {
         success: true,
@@ -440,24 +446,32 @@ export async function verifyPayment(data: {
       return { success: false, error: 'Order cannot be confirmed in its current state.' };
     }
 
-    // 3. Atomic pending -> confirmed update
-    const { error } = await adminClient
+    // 3. Atomic pending -> confirmed update (only transition winner sends confirmation email)
+    const { data: confirmedOrder, error } = await adminClient
       .from('orders')
       .update({
         status: 'confirmed',
         razorpay_payment_id: parsed.data.razorpay_payment_id,
       })
       .eq('id', parsed.data.order_id)
-      .eq('status', 'pending');
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
 
     if (error) {
       console.error('Update Order Status Error:', error);
       return { success: false, error: 'Failed to update order status.' };
     }
 
-    await notifyOrderConfirmed(parsed.data.order_id).catch((err) =>
-      console.error('[WhatsApp] verifyPayment notification error:', err)
-    );
+    if (confirmedOrder) {
+      await sendOrderConfirmedEmail(confirmedOrder.id).catch((err) =>
+        console.error('[EmailService] verifyPayment notification error:', err)
+      );
+      // WhatsApp automation temporarily disabled — re-enable later
+      // await notifyOrderConfirmed(confirmedOrder.id).catch((err) =>
+      //   console.error('[WhatsApp] verifyPayment notification error:', err)
+      // );
+    }
 
     revalidatePath('/', 'layout');
     return { success: true };
@@ -563,9 +577,13 @@ export async function recordPaymentFailure(data: {
       });
     }
 
-    await notifyOrderStatusChange(existingOrder.id, 'failed').catch((err) =>
-      console.error('[WhatsApp] recordPaymentFailure notification error:', err)
+    await sendOrderStatusEmail(existingOrder.id, 'failed').catch((err) =>
+      console.error('[EmailService] recordPaymentFailure notification error:', err)
     );
+    // WhatsApp automation temporarily disabled — re-enable later
+    // await notifyOrderStatusChange(existingOrder.id, 'failed').catch((err) =>
+    //   console.error('[WhatsApp] recordPaymentFailure notification error:', err)
+    // );
 
     revalidatePath('/', 'layout');
     return { success: true };

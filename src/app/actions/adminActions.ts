@@ -5,8 +5,9 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { processRestockNotifications } from '@/lib/emailService';
-import { notifyOrderStatusChange, notifyRestockWhatsApp } from '@/lib/whatsapp/service';
+import { processRestockNotifications, sendOrderStatusEmail } from '@/lib/emailService';
+// WhatsApp automation temporarily disabled — re-enable later
+// import { notifyOrderStatusChange, notifyRestockWhatsApp } from '@/lib/whatsapp/service';
 import {
   ORDER_STATUSES,
   canTransitionOrderStatus,
@@ -338,14 +339,15 @@ export async function updateProduct(formData: FormData) {
         console.error('[Restock] Failed to process notifications:', err)
       );
 
-      await notifyRestockWhatsApp(idParsed.data, {
-        name: data.name,
-        slug,
-        price: data.price,
-        salePrice: data.salePrice ?? null,
-      }).catch((err) =>
-        console.error('[Restock] Failed to process WhatsApp notifications:', err)
-      );
+      // WhatsApp automation temporarily disabled — re-enable later
+      // await notifyRestockWhatsApp(idParsed.data, {
+      //   name: data.name,
+      //   slug,
+      //   price: data.price,
+      //   salePrice: data.salePrice ?? null,
+      // }).catch((err) =>
+      //   console.error('[Restock] Failed to process WhatsApp notifications:', err)
+      // );
     }
 
     revalidatePath('/admin');
@@ -1081,13 +1083,21 @@ export async function updateOrderStatusAdmin(
       nextStatus === 'cancelled' ||
       nextStatus === 'failed'
     ) {
-      await notifyOrderStatusChange(idParsed.data, nextStatus, {
+      await sendOrderStatusEmail(idParsed.data, nextStatus, {
         courierName: shippingMeta?.courierName,
         trackingNumber: shippingMeta?.trackingNumber,
         trackingUrl: shippingMeta?.trackingUrl,
       }).catch((err) =>
-        console.error('[WhatsApp] updateOrderStatusAdmin notification error:', err)
+        console.error('[EmailService] updateOrderStatusAdmin notification error:', err)
       );
+      // WhatsApp automation temporarily disabled — re-enable later
+      // await notifyOrderStatusChange(idParsed.data, nextStatus, {
+      //   courierName: shippingMeta?.courierName,
+      //   trackingNumber: shippingMeta?.trackingNumber,
+      //   trackingUrl: shippingMeta?.trackingUrl,
+      // }).catch((err) =>
+      //   console.error('[WhatsApp] updateOrderStatusAdmin notification error:', err)
+      // );
     }
 
     revalidatePath('/admin');

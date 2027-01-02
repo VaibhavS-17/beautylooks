@@ -1,7 +1,9 @@
 import crypto from 'crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { canTransitionOrderStatus, type OrderStatus } from '@/lib/orderStatus';
-import { notifyOrderStatusChange } from '@/lib/whatsapp/service';
+// WhatsApp automation temporarily disabled — re-enable later
+// import { notifyOrderStatusChange } from '@/lib/whatsapp/service';
+import { sendOrderStatusEmail } from '@/lib/emailService';
 import { getShippingSettings, isSelfFulfilPincode, shouldUseDryRun } from './config';
 import { shiprocketClient, ShiprocketApiError } from './shiprocketClient';
 import {
@@ -122,7 +124,7 @@ async function recordShipmentEvent(params: {
 
 /**
  * Mirrors shipment tracking metadata & status onto public.orders and triggers
- * existing WhatsApp shipped/delivered notifications on status transitions.
+ * shipped/delivered email notifications on status transitions.
  */
 async function syncOrderFromShipment(params: {
   orderId: string;
@@ -177,16 +179,37 @@ async function syncOrderFromShipment(params: {
     }
   }
 
-  await supabase.from('orders').update(updateFields).eq('id', order.id);
+  let didTransition = false;
+  if (transitionedTo) {
+    const { data: updatedRow } = await supabase
+      .from('orders')
+      .update(updateFields)
+      .eq('id', order.id)
+      .eq('status', currentOrderStatus)
+      .select('id')
+      .maybeSingle();
 
-  if (transitionedTo === 'shipped' || transitionedTo === 'delivered') {
-    await notifyOrderStatusChange(order.id, transitionedTo, {
+    didTransition = Boolean(updatedRow);
+  } else {
+    await supabase.from('orders').update(updateFields).eq('id', order.id);
+  }
+
+  if (didTransition && (transitionedTo === 'shipped' || transitionedTo === 'delivered')) {
+    await sendOrderStatusEmail(order.id, transitionedTo, {
       courierName: params.courierName || order.courier_name,
       trackingNumber: params.awbCode || order.tracking_number,
       trackingUrl: params.trackingUrl || order.tracking_url,
     }).catch((err) => {
-      console.error('[Shipping] WhatsApp status notification error:', err instanceof Error ? err.message : err);
+      console.error('[Shipping] Email status notification error:', err instanceof Error ? err.message : err);
     });
+    // WhatsApp automation temporarily disabled — re-enable later
+    // await notifyOrderStatusChange(order.id, transitionedTo, {
+    //   courierName: params.courierName || order.courier_name,
+    //   trackingNumber: params.awbCode || order.tracking_number,
+    //   trackingUrl: params.trackingUrl || order.tracking_url,
+    // }).catch((err) => {
+    //   console.error('[Shipping] WhatsApp status notification error:', err instanceof Error ? err.message : err);
+    // });
   }
 }
 
@@ -1310,7 +1333,7 @@ export const SELF_DELIVERY_COURIER_NAME = 'Beauty Looks Direct Delivery';
 /**
  * Updates local Mumbai self-fulfilled orders using shipments (provider = 'self'),
  * records shipment_events, mirrors courier_name & status onto public.orders,
- * and triggers existing WhatsApp shipped/delivered notifications.
+ * and triggers shipped/delivered email notifications.
  */
 export async function updateSelfDeliveryStatus(
   orderId: string,

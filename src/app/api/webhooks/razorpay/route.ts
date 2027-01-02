@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { notifyOrderConfirmed, notifyOrderStatusChange } from '@/lib/whatsapp/service';
+// WhatsApp automation temporarily disabled — re-enable later
+// import { notifyOrderConfirmed, notifyOrderStatusChange } from '@/lib/whatsapp/service';
+import { sendOrderConfirmedEmail, sendOrderStatusEmail } from '@/lib/emailService';
 
 export async function POST(req: Request) {
   try {
@@ -68,9 +70,13 @@ export async function POST(req: Request) {
             });
           }
 
-          await notifyOrderStatusChange(updatedOrder.id, 'failed').catch((err) =>
-            console.error('[WhatsApp] Razorpay webhook payment.failed error:', err)
+          await sendOrderStatusEmail(updatedOrder.id, 'failed').catch((err) =>
+            console.error('[EmailService] Razorpay webhook payment.failed error:', err)
           );
+          // WhatsApp automation temporarily disabled — re-enable later
+          // await notifyOrderStatusChange(updatedOrder.id, 'failed').catch((err) =>
+          //   console.error('[WhatsApp] Razorpay webhook payment.failed error:', err)
+          // );
         }
       }
     } else if (event === 'payment.captured' || event === 'order.paid') {
@@ -112,9 +118,13 @@ export async function POST(req: Request) {
             .maybeSingle();
 
           if (confirmedOrder) {
-            await notifyOrderConfirmed(confirmedOrder.id).catch((err) =>
-              console.error('[WhatsApp] Razorpay webhook order.paid error:', err)
+            await sendOrderConfirmedEmail(confirmedOrder.id).catch((err) =>
+              console.error('[EmailService] Razorpay webhook order.paid error:', err)
             );
+            // WhatsApp automation temporarily disabled — re-enable later
+            // await notifyOrderConfirmed(confirmedOrder.id).catch((err) =>
+            //   console.error('[WhatsApp] Razorpay webhook order.paid error:', err)
+            // );
           }
         } else if (
           existingOrder &&

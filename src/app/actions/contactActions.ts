@@ -5,7 +5,9 @@ import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getClientIp, rateLimit } from '@/lib/rate-limit';
-import { notifyAdminNewContact } from '@/lib/whatsapp/service';
+// WhatsApp automation temporarily disabled — re-enable later
+// import { notifyAdminNewContact } from '@/lib/whatsapp/service';
+import { sendAdminContactEmail } from '@/lib/emailService';
 
 const contactSchema = z.object({
   name: z.string().min(1, 'Name is required').max(100),
@@ -67,9 +69,13 @@ export async function submitContactForm(formData: {
     }
 
     if (inserted?.id) {
-      await notifyAdminNewContact(inserted.id).catch((err) =>
-        console.error('[WhatsApp] submitContactForm alert error:', err instanceof Error ? err.message : 'Unknown error')
+      await sendAdminContactEmail(inserted.id).catch((err) =>
+        console.error('[EmailService] submitContactForm alert error:', err instanceof Error ? err.message : 'Unknown error')
       );
+      // WhatsApp automation temporarily disabled — re-enable later
+      // await notifyAdminNewContact(inserted.id).catch((err) =>
+      //   console.error('[WhatsApp] submitContactForm alert error:', err instanceof Error ? err.message : 'Unknown error')
+      // );
     }
 
     revalidatePath('/admin');

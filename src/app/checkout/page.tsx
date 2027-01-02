@@ -12,7 +12,8 @@ import { createRazorpayOrder, verifyPayment, recordPaymentFailure } from '@/app/
 import { validateDiscountCode } from '@/app/actions/discountActions';
 import { checkCartStock } from '@/app/actions/cartActions';
 import { createAddress, updateAddress, deleteAddress, upgradeGuestToAccount } from '@/app/actions/accountActions';
-import { upsertAbandonedCartLead } from '@/app/actions/abandonedCartActions';
+// WhatsApp automation temporarily disabled — re-enable later
+// import { upsertAbandonedCartLead } from '@/app/actions/abandonedCartActions';
 import { useWhatsAppSupportNumber } from '@/components/layout/WhatsAppSupportProvider';
 import { buildWaMeUrl } from '@/lib/whatsapp/phone';
 import { AddressModal } from '@/components/account/AddressModal';
@@ -57,8 +58,8 @@ function CheckoutContent() {
   const isBuyNow = searchParams.get('mode') === 'buynow';
   const supportWhatsAppNumber = useWhatsAppSupportNumber();
 
-  // WhatsApp marketing opt-in (default unchecked for Meta compliance)
-  const [whatsappMarketingOptIn, setWhatsappMarketingOptIn] = useState(false);
+  // WhatsApp automation temporarily disabled — re-enable later
+  // const [whatsappMarketingOptIn, setWhatsappMarketingOptIn] = useState(false);
   const [cartSessionId, setCartSessionId] = useState<string | null>(null);
   
   const { items: cartItems, buyNowItem, getTotalPrice: getCartTotalPrice, clearCart, clearBuyNowItem, removeItem } = useCartStore();
@@ -380,6 +381,8 @@ function CheckoutContent() {
     }
   }, []);
 
+  // WhatsApp automation temporarily disabled — re-enable later
+  /*
   // Debounced abandoned-cart lead capture ONLY when customer explicitly opts in
   useEffect(() => {
     if (checkoutStep !== 'form' || !whatsappMarketingOptIn) return;
@@ -412,6 +415,7 @@ function CheckoutContent() {
 
     return () => clearTimeout(timer);
   }, [checkoutStep, whatsappMarketingOptIn, formData.phone, formData.email, formData.fullName, checkoutItems, cartSessionId]);
+  */
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -940,8 +944,9 @@ function CheckoutContent() {
                         )}
                       </div>
                       <p className="text-[10px] text-text-muted mt-1.5">
-                        Order &amp; delivery updates will be sent to this number on WhatsApp.
+                        Order &amp; delivery updates will be sent to your email address.
                       </p>
+                      {/* WhatsApp automation temporarily disabled — re-enable later
                       <label className="mt-2 flex items-start gap-2 text-[11px] text-text-main cursor-pointer select-none">
                         <input
                           type="checkbox"
@@ -953,6 +958,7 @@ function CheckoutContent() {
                           Send me cart reminders &amp; exclusive offers on WhatsApp.
                         </span>
                       </label>
+                      */}
                     </div>
 
                     {/* Email Address */}

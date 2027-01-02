@@ -5,7 +5,8 @@ import toast from 'react-hot-toast';
 import OrdersTab from '../tabs/OrdersTab';
 import { SelfDeliveryPincodeManager } from '@/components/admin/SelfDeliveryPincodeManager';
 import { updateOrderStatusAdmin } from '@/app/actions/adminActions';
-import { resendOrderWhatsApp } from '@/app/actions/whatsappActions';
+// WhatsApp automation temporarily disabled — re-enable later
+// import { resendOrderWhatsApp } from '@/app/actions/whatsappActions';
 import { ORDER_STATUS_LABELS, type OrderStatus } from '@/lib/orderStatus';
 
 interface AdminOrder {
@@ -118,6 +119,8 @@ export default function OrdersClient({
     }
   };
 
+  // WhatsApp automation temporarily disabled — re-enable later
+  /*
   const handleResendWhatsApp = async (
     orderId: string,
     eventType: 'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'failed'
@@ -134,6 +137,7 @@ export default function OrdersClient({
     );
     toast.success(`WhatsApp notification processed (${res.status}).`);
   };
+  */
 
   return (
     <div suppressHydrationWarning className="space-y-4">
@@ -149,7 +153,7 @@ export default function OrdersClient({
         orders={orders}
         updatingOrderId={updatingOrderId}
         handleOrderStatus={handleOrderStatus}
-        handleResendWhatsApp={handleResendWhatsApp}
+        // handleResendWhatsApp={handleResendWhatsApp}
         selfFulfilPincodes={selfFulfilPincodes}
       />
     </div>

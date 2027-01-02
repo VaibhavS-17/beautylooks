@@ -90,6 +90,8 @@ export default async function AdminOrdersPage() {
 
   // Best-effort lookup for latest WhatsApp delivery status per order
   const latestWaByOrder = new Map<string, string>();
+  // WhatsApp automation temporarily disabled — re-enable later
+  /*
   try {
     const { data: waRows } = await supabase
       .from('whatsapp_logs')
@@ -106,6 +108,7 @@ export default async function AdminOrdersPage() {
   } catch {
     // Ignore before migration 020 is applied
   }
+  */
 
   const mappedOrders = (ordersData || []).map((ord: any) => ({
     id: ord.id,

@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { X, Bell, Check, Mail, Loader2, MessageCircle } from 'lucide-react';
+import { X, Bell, Check, Mail, Loader2 } from 'lucide-react';
+// WhatsApp automation temporarily disabled — re-enable later
+// import { MessageCircle } from 'lucide-react';
 import { subscribeRestockNotification } from '@/app/actions/notificationActions';
 import { useNotificationStore } from '@/lib/store';
 import { createClient } from '@/lib/supabase/client';
@@ -265,6 +267,7 @@ export default function NotifyMeModal({ isOpen, onClose, productId, productName 
                 )}
               </div>
 
+              {/* WhatsApp automation temporarily disabled — re-enable later
               <div className="rounded-xl border border-border bg-secondary/40 p-3 space-y-2.5">
                 <label className="flex items-start gap-2.5 text-xs text-text-main cursor-pointer">
                   <input
@@ -300,6 +303,7 @@ export default function NotifyMeModal({ isOpen, onClose, productId, productName 
                   </div>
                 )}
               </div>
+              */}
 
               <button
                 type="submit"

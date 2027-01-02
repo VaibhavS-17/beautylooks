@@ -327,7 +327,7 @@ export default function OrdersTab({
                   Mark Order Shipped
                 </h3>
                 <p className="text-xs text-[#8A8177] mt-0.5">
-                  Order #{shipModalOrder.id.slice(0, 8).toUpperCase()} — optional tracking details included in the WhatsApp alert.
+                  Order #{shipModalOrder.id.slice(0, 8).toUpperCase()} — optional tracking details included in the customer email notification.
                 </p>
               </div>
               <button
@@ -700,6 +700,7 @@ export default function OrdersTab({
                                     selfFulfilPincodes={selfFulfilPincodes}
                                   />
 
+                                  {/* WhatsApp automation temporarily disabled — re-enable later
                                   {handleResendWhatsApp && (
                                     <div className="border-t border-[#EFECE6] pt-3 space-y-2">
                                       <div className="flex items-center justify-between gap-2">
@@ -745,6 +746,7 @@ export default function OrdersTab({
                                       </div>
                                     </div>
                                   )}
+                                  */}
                                 </div>
                               </div>
 

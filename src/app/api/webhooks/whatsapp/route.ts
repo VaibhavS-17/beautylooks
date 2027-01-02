@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+// WhatsApp automation temporarily disabled — re-enable later
+/*
 import crypto from 'crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getMetaConfig } from '@/lib/whatsapp/config';
@@ -18,11 +20,18 @@ function timingSafeEquals(a: string, b: string): boolean {
   if (bufA.length !== bufB.length) return false;
   return crypto.timingSafeEqual(bufA, bufB);
 }
+*/
 
 /**
  * Meta WhatsApp Cloud API Webhook Verification (GET handshake)
  */
-export async function GET(req: Request) {
+export async function GET(_req: Request) {
+  // WhatsApp automation temporarily disabled — re-enable later
+  return NextResponse.json(
+    { status: 'disabled', message: 'WhatsApp automation is temporarily disabled.' },
+    { status: 503 }
+  );
+  /*
   const { searchParams } = new URL(req.url);
   const mode = searchParams.get('hub.mode');
   const token = searchParams.get('hub.verify_token') || '';
@@ -41,8 +50,10 @@ export async function GET(req: Request) {
   }
 
   return NextResponse.json({ error: 'Verification failed' }, { status: 403 });
+  */
 }
 
+/*
 interface MetaStatusEvent {
   id?: string;
   status?: 'sent' | 'delivered' | 'read' | 'failed';
@@ -65,11 +76,18 @@ interface MetaWebhookPayload {
     }>;
   }>;
 }
+*/
 
 /**
  * Meta WhatsApp Cloud API Delivery Status Webhook (POST)
  */
-export async function POST(req: Request) {
+export async function POST(_req: Request) {
+  // WhatsApp automation temporarily disabled — re-enable later
+  return NextResponse.json(
+    { status: 'disabled', message: 'WhatsApp automation is temporarily disabled.' },
+    { status: 503 }
+  );
+  /*
   try {
     const rawBody = await req.text();
     const { appSecret } = getMetaConfig();
@@ -161,4 +179,5 @@ export async function POST(req: Request) {
     console.error('[WhatsApp Webhook] Processing error:', err);
     return NextResponse.json({ error: 'Webhook processing error' }, { status: 500 });
   }
+  */
 }
